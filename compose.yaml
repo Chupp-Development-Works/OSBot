@@ -1,23 +1,22 @@
+# OSBot in Docker. On a server, use install/docker.sh. On your own computer:
+#   docker compose up -d --build
+# Then open http://localhost:3100. It keeps running, also after a reboot, until you run:
+#   docker compose stop
+name: osbot
+
 services:
   osbot:
     build: .
     restart: unless-stopped
     init: true
-    environment: # read from .env, all optional
-      OSBOT_PASSWORD: ${OSBOT_PASSWORD:-}
-      CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:-}
-      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
-    ports: ["127.0.0.1:3100:3100"] # this machine only; the internet comes in through the tunnel
-    volumes: ["osbot:/data"]
-
-  # docker compose --profile cloudflare up -d
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    profiles: [cloudflare]
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment: ["TUNNEL_TOKEN=${TUNNEL_TOKEN:-}"]
-    depends_on: [osbot]
-
-volumes:
-  osbot:
+    ports:
+      # Only this machine can reach it, unless install/docker.sh sets OSBOT_LISTEN.
+      - "${OSBOT_LISTEN:-127.0.0.1}:3100:3100"
+    volumes:
+      # Your bots, their data and their tokens.
+      - ./data:/data
+    environment:
+      OSBOT_PASSWORD: "${OSBOT_PASSWORD:-}"
+      CF_ACCESS_TEAM: "${CF_ACCESS_TEAM:-}"
+      CF_ACCESS_AUD: "${CF_ACCESS_AUD:-}"
+      TZ: "${TZ:-}"

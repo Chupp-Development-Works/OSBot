@@ -6,7 +6,7 @@ import './style.css';
 import { api, get } from './api.js';
 import App from './App.jsx';
 
-export const Mark = () => <span className="mark"><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M6 6h5c10 0 8 10 18 10h5" /><circle cx="5" cy="6" r="4" /><circle cx="35" cy="16" r="4" className="lit" /></svg><b>OS<i>Bot</i></b></span>;
+export const Mark = () => <span className="mark"><svg viewBox="8 6 48 48" aria-hidden="true"><path d="M33 11.5a19 19 0 1 1-9.2 35.6L13 50.5l3.4-10.8A19 19 0 0 1 33 11.5z" /><path className="eyes" d="M26.5 27.5v6.5M39.5 27.5v6.5" /></svg><b>OS<i>Bot</i></b></span>;
 
 function Login({ mode, onIn }) {
   const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);

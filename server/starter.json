@@ -209,7 +209,7 @@
      "data": {
       "title": "{{user.name}}",
       "description": "**{{xp}} XP**",
-      "color": "#5b6cff",
+      "color": "#b794ff",
       "thumbnail": "{{user.avatar}}"
      }
     },
@@ -248,7 +248,7 @@
      "data": {
       "title": "Top members",
       "description": "{{top.text}}",
-      "color": "#5b6cff",
+      "color": "#b794ff",
       "pings": "nobody"
      }
     }
@@ -337,7 +337,7 @@
      "data": {
       "title": "Need help?",
       "description": "Press the button and tell us what is wrong.",
-      "color": "#5b6cff",
+      "color": "#b794ff",
       "buttons": [
        {
         "label": "Open a ticket",
@@ -430,7 +430,7 @@
       "channel": "{{ticket.id}}",
       "content": "{{user.mention}} opened a ticket.",
       "description": "{{fields.about}}",
-      "color": "#5b6cff",
+      "color": "#b794ff",
       "buttons": [
        {
         "label": "Close",

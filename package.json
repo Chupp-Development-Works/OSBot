@@ -12,7 +12,7 @@
     "dev": "node --watch-path=server server/index.js",
     "dev:web": "vite web",
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec --test-timeout=60000 'test/*.test.js'"
+    "test": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec --test-timeout=60000 \"test/*.test.js\""
   },
   "dependencies": {
     "@discordjs/voice": "^0.19.2",
