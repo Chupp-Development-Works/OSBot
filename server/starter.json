@@ -1,0 +1,828 @@
+{
+ "version": 1,
+ "pages": [
+  {
+   "id": "main",
+   "name": "Basics",
+   "nodes": [
+    {
+     "id": "ping",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 0
+     },
+     "data": {
+      "name": "ping",
+      "description": "Check that the bot is awake"
+     }
+    },
+    {
+     "id": "pong",
+     "type": "msg.reply",
+     "position": {
+      "x": 282,
+      "y": 0
+     },
+     "data": {
+      "content": "Hello {{user.mention}}, I am awake."
+     }
+    },
+    {
+     "id": "roll",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 200
+     },
+     "data": {
+      "name": "roll",
+      "description": "Roll a die",
+      "options": [
+       {
+        "name": "sides",
+        "type": "whole number",
+        "description": "How many sides",
+        "min": 2,
+        "max": 1000
+       }
+      ]
+     }
+    },
+    {
+     "id": "rand",
+     "type": "tool.random",
+     "position": {
+      "x": 282,
+      "y": 200
+     },
+     "data": {
+      "min": 1,
+      "max": "{{options.sides | default:6}}"
+     }
+    },
+    {
+     "id": "rolled",
+     "type": "msg.reply",
+     "position": {
+      "x": 563,
+      "y": 200
+     },
+     "data": {
+      "content": "🎲 You rolled **{{number}}**"
+     }
+    }
+   ],
+   "edges": [
+    {
+     "id": "ping-next-pong",
+     "source": "ping",
+     "target": "pong",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "roll-next-rand",
+     "source": "roll",
+     "target": "rand",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "rand-next-rolled",
+     "source": "rand",
+     "target": "rolled",
+     "sourceHandle": "next"
+    }
+   ]
+  },
+  {
+   "id": "levels",
+   "name": "XP",
+   "nodes": [
+    {
+     "id": "said",
+     "type": "on.messageCreate",
+     "position": {
+      "x": 0,
+      "y": 0
+     },
+     "data": {}
+    },
+    {
+     "id": "cool",
+     "type": "logic.cooldown",
+     "position": {
+      "x": 264,
+      "y": 0
+     },
+     "data": {
+      "seconds": 60,
+      "per": "user"
+     }
+    },
+    {
+     "id": "add",
+     "type": "data.add",
+     "position": {
+      "x": 528,
+      "y": 0
+     },
+     "data": {
+      "name": "xp",
+      "scope": "member",
+      "by": 10,
+      "saveAs": "xp"
+     }
+    },
+    {
+     "id": "hundred",
+     "type": "tool.math",
+     "position": {
+      "x": 792,
+      "y": 0
+     },
+     "data": {
+      "a": "{{xp}}",
+      "op": "remainder",
+      "b": 100
+     }
+    },
+    {
+     "id": "isup",
+     "type": "logic.if",
+     "position": {
+      "x": 1056,
+      "y": 0
+     },
+     "data": {
+      "rules": [
+       {
+        "a": "{{result}}",
+        "op": "is",
+        "b": "0"
+       }
+      ]
+     }
+    },
+    {
+     "id": "yay",
+     "type": "msg.reply",
+     "position": {
+      "x": 1320,
+      "y": 0
+     },
+     "data": {
+      "content": "🎉 {{user.mention}} just reached **{{xp}} XP**!"
+     }
+    },
+    {
+     "id": "rank",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 240
+     },
+     "data": {
+      "name": "rank",
+      "description": "See your XP"
+     }
+    },
+    {
+     "id": "get",
+     "type": "data.get",
+     "position": {
+      "x": 264,
+      "y": 240
+     },
+     "data": {
+      "name": "xp",
+      "scope": "member",
+      "saveAs": "xp"
+     }
+    },
+    {
+     "id": "show",
+     "type": "msg.reply",
+     "position": {
+      "x": 528,
+      "y": 240
+     },
+     "data": {
+      "title": "{{user.name}}",
+      "description": "**{{xp}} XP**",
+      "color": "#5b6cff",
+      "thumbnail": "{{user.avatar}}"
+     }
+    },
+    {
+     "id": "top",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 440
+     },
+     "data": {
+      "name": "top",
+      "description": "The most active members"
+     }
+    },
+    {
+     "id": "board",
+     "type": "data.top",
+     "position": {
+      "x": 264,
+      "y": 440
+     },
+     "data": {
+      "name": "xp",
+      "scope": "member",
+      "limit": 10
+     }
+    },
+    {
+     "id": "list",
+     "type": "msg.reply",
+     "position": {
+      "x": 528,
+      "y": 440
+     },
+     "data": {
+      "title": "Top members",
+      "description": "{{top.text}}",
+      "color": "#5b6cff",
+      "pings": "nobody"
+     }
+    }
+   ],
+   "edges": [
+    {
+     "id": "said-next-cool",
+     "source": "said",
+     "target": "cool",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "cool-ready-add",
+     "source": "cool",
+     "target": "add",
+     "sourceHandle": "ready"
+    },
+    {
+     "id": "add-next-hundred",
+     "source": "add",
+     "target": "hundred",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "hundred-next-isup",
+     "source": "hundred",
+     "target": "isup",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "isup-yes-yay",
+     "source": "isup",
+     "target": "yay",
+     "sourceHandle": "yes"
+    },
+    {
+     "id": "rank-next-get",
+     "source": "rank",
+     "target": "get",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "get-next-show",
+     "source": "get",
+     "target": "show",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "top-next-board",
+     "source": "top",
+     "target": "board",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "board-next-list",
+     "source": "board",
+     "target": "list",
+     "sourceHandle": "next"
+    }
+   ]
+  },
+  {
+   "id": "tickets",
+   "name": "Tickets",
+   "nodes": [
+    {
+     "id": "cmd",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 0
+     },
+     "data": {
+      "name": "ticket panel",
+      "description": "Post the ticket button here",
+      "permission": "ManageGuild"
+     }
+    },
+    {
+     "id": "panel",
+     "type": "msg.send",
+     "position": {
+      "x": 282,
+      "y": 0
+     },
+     "data": {
+      "title": "Need help?",
+      "description": "Press the button and tell us what is wrong.",
+      "color": "#5b6cff",
+      "buttons": [
+       {
+        "label": "Open a ticket",
+        "style": "blue",
+        "id": "ticket-open",
+        "emoji": "🎫"
+       }
+      ]
+     }
+    },
+    {
+     "id": "ok",
+     "type": "msg.reply",
+     "position": {
+      "x": 563,
+      "y": 0
+     },
+     "data": {
+      "content": "Posted.",
+      "private": true
+     }
+    },
+    {
+     "id": "click",
+     "type": "start.button",
+     "position": {
+      "x": 0,
+      "y": 200
+     },
+     "data": {
+      "id": "ticket-open"
+     }
+    },
+    {
+     "id": "form",
+     "type": "int.form",
+     "position": {
+      "x": 282,
+      "y": 200
+     },
+     "data": {
+      "id": "ticket-form",
+      "title": "Open a ticket",
+      "parts": [
+       {
+        "id": "about",
+        "label": "What do you need help with?",
+        "type": "paragraph"
+       }
+      ]
+     }
+    },
+    {
+     "id": "sent",
+     "type": "start.modal",
+     "position": {
+      "x": 0,
+      "y": 400
+     },
+     "data": {
+      "id": "ticket-form"
+     }
+    },
+    {
+     "id": "make",
+     "type": "chan.create",
+     "position": {
+      "x": 282,
+      "y": 400
+     },
+     "data": {
+      "name": "ticket-{{user.username}}",
+      "access": [
+       {
+        "type": "member",
+        "id": "{{user.id}}"
+       }
+      ],
+      "saveAs": "ticket"
+     }
+    },
+    {
+     "id": "hello",
+     "type": "msg.send",
+     "position": {
+      "x": 563,
+      "y": 400
+     },
+     "data": {
+      "channel": "{{ticket.id}}",
+      "content": "{{user.mention}} opened a ticket.",
+      "description": "{{fields.about}}",
+      "color": "#5b6cff",
+      "buttons": [
+       {
+        "label": "Close",
+        "style": "red",
+        "id": "ticket-close"
+       }
+      ]
+     }
+    },
+    {
+     "id": "told",
+     "type": "msg.reply",
+     "position": {
+      "x": 845,
+      "y": 400
+     },
+     "data": {
+      "content": "Your ticket is ready: {{ticket.mention}}",
+      "private": true
+     }
+    },
+    {
+     "id": "oops",
+     "type": "msg.reply",
+     "position": {
+      "x": 563,
+      "y": 580
+     },
+     "data": {
+      "content": "I could not make a channel: {{error.message}}",
+      "private": true
+     }
+    },
+    {
+     "id": "close",
+     "type": "start.button",
+     "position": {
+      "x": 0,
+      "y": 760
+     },
+     "data": {
+      "id": "ticket-close"
+     }
+    },
+    {
+     "id": "bye",
+     "type": "msg.reply",
+     "position": {
+      "x": 282,
+      "y": 760
+     },
+     "data": {
+      "content": "Closing in 5 seconds."
+     }
+    },
+    {
+     "id": "wait",
+     "type": "logic.wait",
+     "position": {
+      "x": 563,
+      "y": 760
+     },
+     "data": {
+      "amount": 5
+     }
+    },
+    {
+     "id": "del",
+     "type": "chan.delete",
+     "position": {
+      "x": 845,
+      "y": 760
+     },
+     "data": {}
+    }
+   ],
+   "edges": [
+    {
+     "id": "cmd-next-panel",
+     "source": "cmd",
+     "target": "panel",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "panel-next-ok",
+     "source": "panel",
+     "target": "ok",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "click-next-form",
+     "source": "click",
+     "target": "form",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "sent-next-make",
+     "source": "sent",
+     "target": "make",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "make-next-hello",
+     "source": "make",
+     "target": "hello",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "hello-next-told",
+     "source": "hello",
+     "target": "told",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "make-error-oops",
+     "source": "make",
+     "target": "oops",
+     "sourceHandle": "error"
+    },
+    {
+     "id": "close-next-bye",
+     "source": "close",
+     "target": "bye",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "bye-next-wait",
+     "source": "bye",
+     "target": "wait",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "wait-next-del",
+     "source": "wait",
+     "target": "del",
+     "sourceHandle": "next"
+    }
+   ]
+  },
+  {
+   "id": "music",
+   "name": "Voice",
+   "nodes": [
+    {
+     "id": "play",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 40
+     },
+     "data": {
+      "name": "play",
+      "description": "Play a link or an uploaded file",
+      "options": [
+       {
+        "name": "link",
+        "type": "text",
+        "description": "A direct audio link"
+       },
+       {
+        "name": "file",
+        "type": "file",
+        "description": "An audio file"
+       }
+      ]
+     }
+    },
+    {
+     "id": "which",
+     "type": "logic.if",
+     "position": {
+      "x": 264,
+      "y": 40
+     },
+     "data": {
+      "rules": [
+       {
+        "a": "{{options.file}}",
+        "op": "is not empty"
+       }
+      ]
+     }
+    },
+    {
+     "id": "startfile",
+     "type": "voice.play",
+     "position": {
+      "x": 528,
+      "y": 0
+     },
+     "data": {
+      "from": "{{options.file}}"
+     }
+    },
+    {
+     "id": "start",
+     "type": "voice.play",
+     "position": {
+      "x": 528,
+      "y": 180
+     },
+     "data": {
+      "from": "{{options.link}}"
+     }
+    },
+    {
+     "id": "queued",
+     "type": "msg.reply",
+     "position": {
+      "x": 810,
+      "y": 40
+     },
+     "data": {
+      "content": "Added **{{track.title}}**"
+     }
+    },
+    {
+     "id": "skip",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 380
+     },
+     "data": {
+      "name": "skip",
+      "description": "Skip this track"
+     }
+    },
+    {
+     "id": "doskip",
+     "type": "voice.skip",
+     "position": {
+      "x": 264,
+      "y": 380
+     },
+     "data": {}
+    },
+    {
+     "id": "skipped",
+     "type": "msg.reply",
+     "position": {
+      "x": 528,
+      "y": 380
+     },
+     "data": {
+      "content": "Skipped."
+     }
+    },
+    {
+     "id": "say",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 560
+     },
+     "data": {
+      "name": "say",
+      "description": "Say something out loud",
+      "options": [
+       {
+        "name": "text",
+        "type": "text",
+        "required": true,
+        "max": 300
+       }
+      ]
+     }
+    },
+    {
+     "id": "speak",
+     "type": "voice.say",
+     "position": {
+      "x": 264,
+      "y": 560
+     },
+     "data": {
+      "text": "{{options.text}}"
+     }
+    },
+    {
+     "id": "saying",
+     "type": "msg.reply",
+     "position": {
+      "x": 528,
+      "y": 560
+     },
+     "data": {
+      "content": "Saying it now.",
+      "private": true
+     }
+    },
+    {
+     "id": "leave",
+     "type": "start.command",
+     "position": {
+      "x": 0,
+      "y": 740
+     },
+     "data": {
+      "name": "leave",
+      "description": "Leave voice"
+     }
+    },
+    {
+     "id": "doleave",
+     "type": "voice.leave",
+     "position": {
+      "x": 264,
+      "y": 740
+     },
+     "data": {}
+    },
+    {
+     "id": "left",
+     "type": "msg.reply",
+     "position": {
+      "x": 528,
+      "y": 740
+     },
+     "data": {
+      "content": "Bye!"
+     }
+    }
+   ],
+   "edges": [
+    {
+     "id": "play-next-which",
+     "source": "play",
+     "target": "which",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "which-yes-startfile",
+     "source": "which",
+     "target": "startfile",
+     "sourceHandle": "yes"
+    },
+    {
+     "id": "which-no-start",
+     "source": "which",
+     "target": "start",
+     "sourceHandle": "no"
+    },
+    {
+     "id": "startfile-next-queued",
+     "source": "startfile",
+     "target": "queued",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "start-next-queued",
+     "source": "start",
+     "target": "queued",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "skip-next-doskip",
+     "source": "skip",
+     "target": "doskip",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "doskip-next-skipped",
+     "source": "doskip",
+     "target": "skipped",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "say-next-speak",
+     "source": "say",
+     "target": "speak",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "speak-next-saying",
+     "source": "speak",
+     "target": "saying",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "leave-next-doleave",
+     "source": "leave",
+     "target": "doleave",
+     "sourceHandle": "next"
+    },
+    {
+     "id": "doleave-next-left",
+     "source": "doleave",
+     "target": "left",
+     "sourceHandle": "next"
+    }
+   ]
+  }
+ ]
+}

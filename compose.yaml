@@ -1,0 +1,23 @@
+services:
+  osbot:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment: # read from .env, all optional
+      OSBOT_PASSWORD: ${OSBOT_PASSWORD:-}
+      CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+    ports: ["127.0.0.1:3100:3100"] # this machine only; the internet comes in through the tunnel
+    volumes: ["osbot:/data"]
+
+  # docker compose --profile cloudflare up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [cloudflare]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment: ["TUNNEL_TOKEN=${TUNNEL_TOKEN:-}"]
+    depends_on: [osbot]
+
+volumes:
+  osbot:
