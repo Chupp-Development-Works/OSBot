@@ -40,6 +40,8 @@ export function ownerOf(cfg, ctx) {
   return '-';
 }
 
+const FN = [{ key: 'name', label: 'Function', kind: 'function', required: true }, { key: 'in', label: 'Inputs', kind: 'map' }, { key: 'input', label: 'Input', kind: 'text' }];
+
 export default [
   L('logic.if', 'If', [
     { key: 'mode', label: 'Match', kind: 'select', options: ['all', 'any'], default: 'all' },
@@ -77,9 +79,14 @@ export default [
   L('logic.break', 'Leave loop', [], () => { throw BREAK; }, { ports: [] }),
   L('logic.stop', 'Stop', [], () => { throw STOP; }, { ports: [] }),
   L('logic.fail', 'Fail with a message', [{ key: 'text', label: 'Message', kind: 'text', required: true }], ({ text }) => { throw new Error(show(text)); }, { ports: [] }),
-  L('logic.call', 'Run function', [{ key: 'name', label: 'Function', kind: 'text', required: true }, { key: 'input', label: 'Input', kind: 'text' }],
-    async ({ name, input }, ctx) => ({ result: await ctx.call(name, input) }), { saveAs: 'output' }),
-  L('logic.return', 'Return a value', [{ key: 'value', label: 'Value', kind: 'text' }], ({ value }, ctx) => { ctx.returned = value; throw STOP; }, { ports: [], help: 'Ends a function and hands the value back.' }),
+  L('logic.call', 'Run function', FN, async (c, ctx) => ctx.call(c.name, c.in, c.input), { saveAs: 'output', category: 'Functions' }),
+  L('logic.return', 'Return a value', [{ key: 'exit', label: 'Leave by', kind: 'exit' }, { key: 'value', label: 'Value', kind: 'text' }], ({ value, exit }, ctx) => { ctx.returned = { value, exit }; throw STOP; }, { ports: [], help: 'Ends a function and hands the value back.', category: 'Functions' }),
+  L('logic.later', 'Run function later', [...FN, { key: 'after', label: 'After', kind: 'number', default: 10, help: 'Leave it at 0 to use a time.' }, { key: 'unit', label: 'Unit', kind: 'select', options: ['minutes', 'hours', 'days'], default: 'minutes' }, { key: 'at', label: 'Or at', kind: 'text', help: 'From a "Date and time" block.' }], (c, ctx) => {
+    const at = c.after > 0 ? Date.now() + c.after * { minutes: 6e4, hours: 36e5, days: 864e5 }[c.unit] : Number(c.at?.unix ?? c.at) * 1000 || Date.parse(show(c.at)); const top = Date.now() + 366 * 864e5;
+    if (!(at > 0)) throw new Error('Fill in after how long, or a time'); if (at > top) throw new Error('A year ahead is the most');
+    return { result: ctx.plan(c.name, c.in, c.input, at) };
+  }, { saveAs: 'planned', category: 'Functions', help: 'Still happens when OSBot restarts in between. Good for reminders.' }),
+  L('logic.unplan', 'Cancel a planned run', [{ key: 'id', label: 'Planned ID', kind: 'text', required: true, default: '{{planned.id}}' }], ({ id }, ctx) => ({ port: ctx.store.unplan(show(id)) ? 'cancelled' : 'not found' }), { ports: ['cancelled', 'not found'], category: 'Functions' }),
   L('logic.log', 'Write to log', [{ key: 'text', label: 'Text', kind: 'area' }], ({ text }, ctx) => { ctx.note(show(text)); }),
 
   D('data.get', 'Get value', [...saved, { key: 'fallback', label: 'If nothing is saved', kind: 'text', default: '0' }], (c, ctx) => {

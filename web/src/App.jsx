@@ -5,7 +5,7 @@ import { Block, Wire } from './Block.jsx';
 import Palette from './Palette.jsx';
 import Inspector from './Inspector.jsx';
 import { DataPanel, RunsPanel, Settings } from './Panels.jsx';
-import { api, get, toCanvas, toFlow, uid } from './api.js';
+import { api, get, toCanvas, toFlow, uid, functionsIn } from './api.js';
 import { Choose, Power, Shell, Sure, go, nav } from './ui.jsx';
 import { Icon } from './icons.jsx';
 import Account from './Account.jsx';
@@ -19,6 +19,8 @@ function PageForm({ page, last, onSave, onDelete, onClose }) {
 }
 
 const nodeTypes = { block: Block }; const edgeTypes = { wire: Wire };
+/** "logic.call:name" is a function of your own, picked from the list. */
+const split = (what) => { const i = what.indexOf(':'); return i < 0 ? [what] : [what.slice(0, i), what.slice(i + 1)]; };
 const typing = (e) => e.target.closest?.('input, textarea, select, dialog, [contenteditable]');
 
 /** Which blocks and wires a run went through. */
@@ -34,7 +36,7 @@ export default function App({ id: botId, view, me, onOut }) {
   const [cat, setCat] = useState(null); const [bots, setBots] = useState([]); const [detail, setDetailRaw] = useState(null);
   const [pages, setPages] = useState(null); const [pageId, setPageId] = useState(null); const [rev, setRev] = useState(0); const [saved, setSaved] = useState(null); const [issueList, setIssues] = useState([]);
   const [runs, setRuns] = useState([]); const [logs, setLogs] = useState([]); const [pickedRun, setPickedRun] = useState(null); const [live, setLive] = useState(null); const [places, setPlaces] = useState([]); const [change, setChange] = useState(null);
-  const [busy, setBusy] = useState(false); const [shelf, setShelf] = useState(() => { try { return localStorage.osbotShelf !== 'shut'; } catch { return true; } }); const [quick, setQuick] = useState(null); const [note, setNote] = useState(null); const [stale, setStale] = useState(false); const [drawer, setDrawer] = useState(null); const [offline, setOffline] = useState(false); const [naming, setNaming] = useState(null); const [pending, setPending] = useState(null);
+  const [busy, setBusy] = useState(false); const [shelf, setShelf] = useState(() => { try { return localStorage.osbotShelf !== 'shut'; } catch { return true; } }); const [quick, setQuick] = useState(null); const [note, setNote] = useState(null); const [stale, setStale] = useState(false); const [drawer, setDrawer] = useState(null); const [offline, setOffline] = useState(false); const [naming, setNaming] = useState(null); const [pending, setPending] = useState(null); const [hookBeat, setHookBeat] = useState(0);
   const flow = useReactFlow(); const past = useRef([]); const future = useRef([]); const stamp = useRef({}); const clip = useRef(null); const wrap = useRef(null); const now = useRef({}); const liveTimer = useRef(0);
   const blocks = useMemo(() => new Map((cat?.blocks ?? []).map((b) => [b.type, b])), [cat]);
   const page = pages?.find((p) => p.id === pageId) ?? pages?.[0]; const bot = bots.find((b) => b.id === botId); const body = useMemo(() => pages && JSON.stringify(toFlow(pages)), [pages]); const dirty = body !== saved;
@@ -57,6 +59,7 @@ export default function App({ id: botId, view, me, onOut }) {
       const { type, bot: from, data } = JSON.parse(m.data); if (type === 'bots') { get('bots').then((x) => { setBots(x.bots); if (!x.bots.some((b) => b.id === now.current.botId)) go('/', true); }).catch(() => {}); return; } if (type === 'status') { putBot(data); if (from === now.current.botId && data.status === 'on') get(`bots/${from}/places`).then(setPlaces).catch(() => {}); return; }
       if (from !== now.current.botId) return;
       if (type === 'flow' && data.rev > now.current.rev) setTimeout(() => { if (data.rev > now.current.rev) setStale(true); }, 1500);
+      if (type === 'hook') setHookBeat((n) => n + 1);
       if (type === 'data') setChange({ ...data, k: uid() }); if (type === 'log') setLogs((l) => [data, ...l].slice(0, 100));
       if (type === 'run') { setRuns((l) => (l.some((r) => r.id === data.id) ? l.map((r) => (r.id === data.id ? { ...r, ...data, steps: data.steps ?? r.steps } : r)) : [data, ...l].slice(0, 50))); clearTimeout(liveTimer.current); setLive(data.id); if (data.status !== 'running') liveTimer.current = setTimeout(() => setLive(null), 5000); }
       if (type === 'step') setRuns((l) => l.map((r) => (r.id === data.run && !r.steps?.some((s) => s.n === data.step.n) ? { ...r, steps: [...(r.steps ?? []), data.step] } : r)));
@@ -73,12 +76,12 @@ export default function App({ id: botId, view, me, onOut }) {
   const commit = useCallback((key) => { const t = Date.now(); if (key && stamp.current.key === key && t - stamp.current.t < 1200) { stamp.current.t = t; return; } stamp.current = { key, t }; past.current = [...past.current.slice(-99), now.current.pages]; future.current = []; }, []);
   const travel = useCallback((from, to) => { if (!from.current.length) return; to.current.push(now.current.pages); const p = from.current.pop(); stamp.current = {}; setPages(p); }, []);
   const edit = useCallback((fn) => setPages((l) => l.map((p) => (p.id === now.current.page.id ? { ...p, ...fn(p) } : p))), []);
-  const add = useCallback((type, position, from) => {
-    commit(); const id = uid(); const def = blocks.get(type); const links = from && def.kind !== 'trigger';
-    edit((p) => ({ nodes: [...p.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), { id, type: 'block', position, selected: true, data: { block: type, f: {} } }], edges: links ? [...p.edges, { id: uid(), type: 'wire', source: from.node, sourceHandle: from.port, target: id }] : p.edges }));
+  const add = useCallback((what, position, from) => {
+    commit(); const id = uid(); const [type, name] = split(what); const def = blocks.get(type); const f = name ? { name } : type === 'start.schedule' ? { mode: 'daily', zone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}; const links = from && def.kind !== 'trigger';
+    edit((p) => ({ nodes: [...p.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), { id, type: 'block', position, selected: true, data: { block: type, f } }], edges: links ? [...p.edges, { id: uid(), type: 'wire', source: from.node, sourceHandle: from.port, target: id }] : p.edges }));
     setPickedRun(null); setQuick(null); setDrawer(null);
   }, [blocks, commit, edit]);
-  const addHere = (type) => { const r = wrap.current.getBoundingClientRect(); const sel = page.nodes.filter((n) => n.selected); const one = sel.length === 1 && blocks.get(sel[0].data.block); const def = blocks.get(type);
+  const addHere = (type) => { const r = wrap.current.getBoundingClientRect(); const sel = page.nodes.filter((n) => n.selected); const one = sel.length === 1 && blocks.get(sel[0].data.block); const def = blocks.get(split(type)[0]);
     if (one && def.kind !== 'trigger') { const port = one.ports[0] && !one.dynamicPorts ? one.ports[0] : null; const free = port && !page.edges.some((e) => e.source === sel[0].id && e.sourceHandle === port); add(type, { x: sel[0].position.x + 300, y: sel[0].position.y + (free ? 0 : 130) }, free ? { node: sel[0].id, port } : null); } else { const n = page.nodes.length % 6; const at = flow.screenToFlowPosition({ x: r.x + r.width / 2 - 100, y: r.y + r.height / 3 }); add(type, { x: at.x + n * 16, y: at.y + n * 16 }); } };
   const remove = useCallback((ids) => { commit(); edit((p) => ({ nodes: p.nodes.filter((n) => !ids.has(n.id)), edges: p.edges.filter((e) => !ids.has(e.source) && !ids.has(e.target)) })); }, [commit, edit]);
   const paste = useCallback((c, dx = 40) => { if (!c?.nodes.length) return; commit(); const map = new Map(c.nodes.map((n) => [n.id, uid()]));
@@ -109,7 +112,7 @@ export default function App({ id: botId, view, me, onOut }) {
 
   const shownRun = runs.find((r) => r.id === (pickedRun ?? live)); const trace = useMemo(() => (page ? traceOf(shownRun, page) : null), [shownRun, page]);
   const issues = useMemo(() => { const m = new Map(); for (const i of issueList) if (!m.has(i.node) || i.level === 'error') m.set(i.node, i); return m; }, [issueList]);
-  const reloadPlaces = useCallback(() => { get(`bots/${botId}/places`).then(setPlaces).catch(() => {}); }, [botId]); const cut = useCallback((id) => { commit(); edit((p) => ({ edges: p.edges.filter((e) => e.id !== id) })); }, [commit, edit]); const ctx = useMemo(() => ({ blocks, issues, trace, places, reloadPlaces, cut, botId, pages, secrets: detail?.secrets ?? [] }), [blocks, issues, trace, places, reloadPlaces, cut, botId, pages, detail]);
+  const reloadPlaces = useCallback(() => { get(`bots/${botId}/places`).then(setPlaces).catch(() => {}); }, [botId]); const functions = useMemo(() => functionsIn(pages), [pages]); const cut = useCallback((id) => { commit(); edit((p) => ({ edges: p.edges.filter((e) => e.id !== id) })); }, [commit, edit]); const ctx = useMemo(() => ({ blocks, issues, trace, places, reloadPlaces, cut, botId, pages, functions, hookBeat, secrets: detail?.secrets ?? [], show: (pageId, id) => { setPageId(pageId); setPages((l) => l.map((p) => (p.id === pageId ? { ...p, nodes: p.nodes.map((n) => ({ ...n, selected: n.id === id })) } : p))); } }), [blocks, issues, trace, places, reloadPlaces, cut, botId, pages, functions, hookBeat, detail]);
   // The block's form takes room from the canvas, so a block it would hide slides back into view.
   const chosen = page?.nodes.filter((n) => n.selected); const soloId = chosen?.length === 1 ? chosen[0].id : null;
   useEffect(() => { if (!soloId || view !== 'flow') return; const t = setTimeout(() => { const el = wrap.current?.querySelector(`.react-flow__node[data-id="${soloId}"]`); if (!el) return; const n = el.getBoundingClientRect(); const c = wrap.current.getBoundingClientRect(); const over = n.right - (c.right - 24); if (over > 0 && n.left < c.right + 340) { const v = flow.getViewport(); flow.setViewport({ ...v, x: v.x - over }, { duration: 180 }); } }, 40); return () => clearTimeout(t); }, [soloId, view, flow]);

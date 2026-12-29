@@ -29,7 +29,7 @@ It's one program: the editor, the bot, its data and its token all stay on your o
 
 ## What it does
 
-- Has 278 blocks: 105 ways to start a flow, 143 things to do in Discord, and 30 for logic and data
+- Has 281 blocks: 106 ways to start a flow, 143 things to do in Discord, and 32 for logic and data
 - Starts a flow from commands, buttons, menus, forms, a schedule, or any event that discord.js knows
 - Sends messages, embeds, buttons, menus, forms, polls and layouts
 - Manages members, roles, channels, threads, events, emojis and AutoMod
@@ -219,12 +219,12 @@ Put a value into any field with double braces, such as `Hello {{user.mention}}`.
 | You want | Use |
 | --- | --- |
 | Whoever ran the command | `{{user.mention}}` |
-| Who they picked in `/lynch`, with an option of the type **user** | `{{lynch.mention}}` or `{{lynch.name}}` |
-| Another option, called `reason` | `{{lynch.reason}}` |
+| Who they picked in an option called `target`, of the type **user** | `{{target.mention}}` or `{{target.name}}` |
+| Another option, called `reason` | `{{reason}}` |
 | The first person mentioned in a message | `{{message.mentioned.mention}}` |
 | Something you saved | `{{saved.member.xp}}`, or `user`, `server`, `channel` or `global` instead of `member` |
 
-A command's values are named after it, and only the blocks after that command can use them. In a command of two words, such as `/ticket close`, it's `{{ticket_close...}}`. If a command asks for more than one person, add the option's name: `{{duel.first.mention}}`. A command called the same as another value, such as `/user`, uses `{{options...}}`.
+Options go by the name you gave them, and only the blocks after that command can use them. An option with a name that's taken, such as `user` or `channel`, is `{{options.user}}` instead.
 
 Add a filter to change how a value looks:
 
@@ -238,6 +238,36 @@ Add a filter to change how a value looks:
 | `cut` | `{{message.content \| cut:50}}` | The first 50 characters |
 
 There are also `person` (the first mention in a text), `upper`, `lower`, `trim`, `length`, `join`, `first`, `last` and `json`.
+
+### Build something once
+
+Add a **Function** start and draw what it does. It then shows up under **Logic**, in **Your functions**, and you can drop it into any flow as one block.
+
+- **It asks for** makes a field for each thing. Inside the function, a field called `person` is `{{input.person}}`.
+- **Ways out**, such as `yes, no`, gives the block a wire for each. End the function with **Return a value**, and choose which way it leaves.
+
+**Run function later** plans it for later, for example a reminder in two hours. It still happens when OSBot restarts in between, or right after the start if the time has passed.
+
+### Run on a schedule
+
+**On a schedule** runs every day, on certain days, every month, once, or every so many minutes. It shows the next three times below its settings, in your own time. A time that passes while the bot is off is skipped.
+
+### Start from another app
+
+1. Add a **Webhook received** start, and give it a name.
+2. Select it, copy its address, and paste it into the other app. Then press **Save**.
+3. Let the other app send something once. After that, every part of it is in **Variables**.
+
+It takes a POST with JSON, a form or text, up to 1 MB and 60 times a minute. The bot has to be online. Anyone who has the address can start the flow, so treat it like a password. **Make a new address** stops the old one.
+
+For [Uplight](https://github.com/Chupp-Development-Works/uplight-open-status), paste the address as the webhook on the **Alerts** tab. Then use `{{body.alert.headline}}`, and check `{{body.alert.down}}` with an **If**.
+
+If OSBot is behind Cloudflare Access, other apps can't get past the login. Let only the webhooks through:
+
+1. In **Zero Trust**, go to **Access controls**, then **Applications**, and create another **Self-hosted** application for the same hostname, with the path `hook/*`.
+2. Give it one policy with the action **Bypass** that includes **Everyone**.
+
+Everything else stays behind your login.
 
 ### When something fails
 
@@ -256,14 +286,15 @@ Select a start and choose **Test this flow**. It runs with pretend values that y
 | Group | What's in it |
 | --- | --- |
 | Commands | Slash commands with subcommands and options, right-click menus, suggestions while typing, buttons, menus and forms |
-| Timers | Every so many minutes, or at set times |
+| Timers | Every day, certain days, every month, once, or every so many minutes |
+| Web | Webhooks from other apps |
 | Events | Messages, reactions, members, channels, roles, voice, scheduled events, payments and more |
 | Messages | Send, reply, search, edit, delete, pin, react, forward, polls, layouts, and sending as someone else |
 | Interactions | Forms, changing the clicked message, suggestions, and waiting for a click or a message |
 | Members and roles | Give and take roles, time out, kick, ban, nicknames, and searching |
 | Channels and threads | Create, change, copy and delete, permissions, invites, webhooks and forum posts |
 | Server and bot | Server settings, the welcome screen, templates, emojis, stickers, sounds, events, AutoMod, the audit log, and the bot's status and profile |
-| Logic | If, switch, cooldowns, chance, waiting, loops and functions |
+| Logic | If, switch, cooldowns, chance, waiting, loops, your own functions, and planning them for later |
 | Data and tools | Saved values, lists, leaderboards, math, text, time and web requests |
 
 To make a subcommand, put a space in the command: `ticket close`.
@@ -389,7 +420,7 @@ The tests run the real discord.js against a stand-in for Discord. They fail if a
 - **A run stops after 1,000 blocks,** so a loop in the wires can't go on forever.
 - **Up to about 2,500 servers for each bot.** After that, Discord wants bots split up, which OSBot doesn't do yet.
 - **Runs aren't kept** when OSBot restarts.
-- **Not here yet:** recording in voice, flows started by a webhook, collapsible sections and color pickers in layouts, and translated commands.
+- **Not here yet:** recording in voice, collapsible sections and color pickers in layouts, and translated commands.
 
 ## License
 

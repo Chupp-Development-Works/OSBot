@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { MessageFlags } from 'discord.js';
 import { BLOCKS } from './blocks/index.js';
 import { render, show } from './template.js';
@@ -25,6 +26,7 @@ export function fill(fields, data, vars) {
       continue;
     }
     if (v === undefined) v = f.default;
+    if (f.kind === 'map') { out[f.key] = Object.fromEntries(Object.entries(v ?? {}).map(([k, x]) => [k, vars ? render(x, vars) : x])); continue; }
     if (vars && !f.raw) v = render(v, vars);
     if (f.kind === 'number' && !isBlank(v)) { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`"${f.label}" is "${show(v)}", not a number`); v = n; }
     if (f.kind === 'bool') v = v === true || v === 'true';
@@ -36,6 +38,8 @@ export function fill(fields, data, vars) {
   return out;
 }
 
+export const exitsOf = (d) => String(d?.exits ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 10);
+
 export function matches(pattern, value) {
   pattern = String(pattern); value = String(value);
   if (!pattern.endsWith('*')) return pattern === value ? '' : null;
@@ -44,11 +48,12 @@ export function matches(pattern, value) {
 
 const clip = (v) => { const s = JSON.stringify(v); return s === undefined ? null : s.length > 4000 ? `${s.slice(0, 4000)}… (cut)` : JSON.parse(s); };
 
-/** /lynch also gives {{lynch.option}}. When it asks for one person, {{lynch.name}} is that person's name. */
+/** An option called lynchar is also just {{lynchar}}, and {{lynchar.name}} when it's a person.
+ *  The command's own name works too: {{lynch.lynchar}}, or {{lynch.name}} when it asks for one person. */
 function commandVars(start, vars) {
   if (start.type !== 'start.command' || !vars.options || !start.data?.name) return {};
   const people = (start.data.options ?? []).filter((o) => o.type === 'user' && o.name); const one = people.length === 1 ? vars.options[people[0].name] : null;
-  return { [String(start.data.name).trim().replace(/^\//, '').toLowerCase().replace(/\s+/g, '_')]: { ...one, ...vars.options } };
+  return { [String(start.data.name).trim().replace(/^\//, '').toLowerCase().replace(/\s+/g, '_')]: { ...one, ...vars.options }, ...vars.options };
 }
 
 /** One journey through the wires. */
@@ -131,15 +136,23 @@ export class Run {
     if (def.saveAs === 'queue') return { now: null, position: 0, tracks: [], length: 0, text: 'The queue is empty' };
     return { id, name: show(cfg.name ?? cfg.title ?? 'example'), mention: `<#${id}>`, content: show(cfg.content), url: 'https://discord.com', author: this.vars.user, user: this.vars.user, values: [], extra: '', code: 'example' };
   }
-  async call(name, input) {
+  fn(name) { const t = this.bot.triggers.find((x) => x.node.type === 'start.function' && x.node.data?.name === name); if (!t) throw new Error(`There is no function called "${name}"`); return t; }
+  /** A function that asks for things by name gets them as {{input.name}}. An older one has a single {{input}}. */
+  inputFor(t, given, single) { const asks = (t.node.data?.inputs ?? []).filter((x) => x.name); return asks.length ? Object.fromEntries(asks.map((x) => [x.name, given?.[x.name] ?? null])) : single; }
+  async call(name, given, single) {
+    const found = this.fn(name); const exits = exitsOf(found.node.data);
     if (++this.depth > 20) throw new Error('Functions are calling each other in a circle');
-    const found = this.bot.triggers.find((t) => t.node.type === 'start.function' && t.node.data?.name === name);
-    if (!found) throw new Error(`There is no function called "${name}"`);
     const { vars, node } = this; this.returned = undefined;
-    this.vars = { ...vars, input };
-    try { await this.follow(found.page, found.node.id, 'next'); } catch (e) { if (e !== STOP) throw e; }
-    this.vars = vars; this.node = node; this.depth--;
-    const r = this.returned; this.returned = undefined; return r ?? null;
+    this.vars = { ...vars, input: this.inputFor(found, given, single) };
+    try { await this.follow(found.page, found.node.id, 'next'); } catch (e) { if (e !== STOP) throw e; } finally { this.vars = vars; this.node = node; this.depth--; }
+    const r = this.returned; this.returned = undefined; const result = r?.value ?? null; if (!exits.length) return { result };
+    if (!exits.includes(r?.exit)) throw new Error(`"${name}" ended without choosing ${exits.join(' or ')}. End it with "Return a value".`);
+    return { result, port: `exit:${r.exit}` };
+  }
+  plan(name, given, single, at) {
+    const found = this.fn(name); const { user, member, channel, server } = this.vars; const id = crypto.randomUUID().slice(0, 8); const unix = Math.floor(at / 1000);
+    this.store.plan(id, Math.round(at), name, { user, member, channel, server, input: this.inputFor(found, given, single) });
+    return { id, unix, relative: `<t:${unix}:R>`, full: `<t:${unix}:F>` };
   }
 
   // ---- finding things. IDs, mentions and names all work, so flows can move between servers.

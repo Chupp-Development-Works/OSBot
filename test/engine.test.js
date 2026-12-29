@@ -6,7 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { Events } from 'discord.js';
 import { render, renderUrl } from '../server/template.js';
-import { cronMatches } from '../server/blocks/starts.js';
+import { clock, cronMatches, next, schedule } from '../server/when.js';
 import { download, isPrivate } from '../server/net.js';
 import { catalog } from '../server/blocks/index.js';
 import { Bot } from '../server/bot.js';
@@ -72,4 +72,23 @@ test('commands are built and checked', () => {
   const { list, issues } = commands(f(['ticket close'], ['ticket admin wipe'], ['roll', { options: [{ name: 'a', type: 'text' }, { name: 'b', type: 'whole number', required: true, min: 2 }] }])); assert.deepEqual(issues, []); assert.equal(list.length, 2); assert.deepEqual(list[0].options.map((o) => o.type), [1, 2]); assert.deepEqual(list[1].options.map((o) => o.name), ['b', 'a']); assert.equal(list[1].options[0].minValue, 2);
   assert.match(commands(f(['Bad Name!'])).issues[0].message, /cannot be a name/); assert.match(commands(f(['a'], ['a'])).issues[0].message, /two/); assert.match(commands(f(['a'], ['a b'])).issues[0].message, /by itself/); assert.match(commands(f(['a b c'], ['a b'])).issues[0].message, /group/);
   assert.deepEqual(validate(JSON.parse(fs.readFileSync(new URL('../server/starter.json', import.meta.url)))), []);
+});
+test('schedules know days, months and time zones', () => {
+  const at = (c, from) => next(c, Date.parse(from))?.toISOString().slice(0, 16); const ny = 'America/New_York';
+  assert.equal(at({ mode: 'daily', time: '9:00, 18:30', zone: ny }, '2026-12-29T14:00:00Z'), '2026-12-29T23:30'); assert.equal(at({ mode: 'daily', time: '9:00', zone: ny }, '2026-07-01T00:00:00Z'), '2026-07-01T13:00', 'summer time');
+  assert.equal(at({ mode: 'weekly', days: ['Mon'], time: '9:00', zone: 'America/Chicago' }, '2026-12-29T12:00:00Z'), '2027-01-04T15:00'); assert.equal(at({ mode: 'monthly', day: 31, time: '8:00', zone: 'UTC' }, '2027-02-01T00:00:00Z'), '2027-02-28T08:00');
+  assert.equal(at({ mode: 'once', date: '2027-01-31T19:00', zone: 'Asia/Kolkata' }, '2026-12-29T00:00:00Z'), '2027-01-31T13:30'); assert.equal(at({ mode: 'once', date: '2020-01-31T19:00', zone: 'UTC' }, '2026-12-29T00:00:00Z'), undefined); assert.equal(at({ mode: 'every', every: 90 }, '2026-12-29T00:00:00Z'), '2026-12-29T01:30');
+  assert.equal(clock(new Date('2026-12-29T05:00:00Z'), ny).hour, 0); for (const c of [{ mode: 'daily', time: '25:00' }, { mode: 'weekly', time: '9:00', days: [] }, { mode: 'daily', time: '9:00', zone: 'Mars/Base' }, { mode: 'once' }, { mode: 'every', every: 0 }]) assert.throws(() => schedule(c));
+});
+test('functions with inputs and ways out', async (t) => {
+  const b = tempBot(t); const staff = [['f', 'start.function', { name: 'staff?', inputs: [{ name: 'who' }], exits: 'yes, no' }], ['i', 'logic.if', { rules: [{ a: '{{input.who}}', b: 'Sam' }] }], ['y', 'logic.return', { exit: 'yes', value: 'hi {{input.who}}' }], ['n', 'logic.return', { exit: 'no' }]]; const inner = ['f>i', 'i>y>yes', 'i>n>no'];
+  const go = (who, more = {}) => run(b, [['c', 'logic.call', { name: 'staff?', in: { who }, ...more }], ['a', 'tool.var', { name: 'r', value: 'YES {{output}}' }], ['z', 'tool.var', { name: 'r', value: 'NO' }], ...staff], ['s>c', 'c>a>exit:yes', 'c>z>exit:no', ...inner]);
+  assert.equal((await go('{{user.name}}')).vars.r, 'YES hi Sam'); assert.equal((await go('Alex')).vars.r, 'NO');
+  const r = await run(b, [['c', 'logic.call', { name: 'g' }], ['f', 'start.function', { name: 'g', exits: 'a,b' }], ['l', 'logic.log', { text: 'x' }]], ['s>c', 'f>l']); assert.match(r.error, /without choosing a or b/); assert.ok(validate(flow([['a', 'start.function', { name: 'x' }], ['b', 'start.function', { name: 'x' }]], [])).some((i) => /two functions/.test(i.message)));
+});
+test('planned runs are kept, run once and can be cancelled', async (t) => {
+  const b = tempBot(t); const later = (data) => run(b, [['p', 'logic.later', { name: 'remind', in: { what: 'tea for {{user.name}}' }, ...data }], ['k', 'tool.var', { name: 'id', value: '{{planned.id}}' }], ['f', 'start.function', { name: 'remind', inputs: [{ name: 'what' }] }], ['g', 'data.set', { name: 'got', scope: 'member', value: '{{input.what}}' }]], ['s>p', 'p>k', 'f>g']);
+  const r = await later({ after: 10 }); assert.equal(r.status, 'ok', r.error); assert.equal(b.store.due(Date.now() + 5 * 6e4).length, 0); assert.equal(b.store.due(Date.now() + 11 * 6e4).length, 1);
+  b.store.db.exec('UPDATE planned SET at=1'); b.schedule(); await new Promise((ok) => setTimeout(ok, 30)); for (const x of b.timers) clearInterval(x); assert.equal(b.store.get('got', 'member', '900000000000000002:900000000000000010'), 'tea for Sam'); assert.equal(b.store.due().length, 0, 'only once');
+  const again = await later({ after: 0, at: Math.floor(Date.now() / 1000) + 600 }); assert.ok(b.store.unplan(again.vars.id)); assert.ok(!b.store.unplan(again.vars.id)); assert.match((await later({ after: 9999, unit: 'days' })).error, /year/);
 });

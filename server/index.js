@@ -107,6 +107,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR ?? path.join(RO
     ['POST', 'bots/:bot/restart', async (b) => { clearTimeout(b.retry); await b.stop(); await b.start(); return b.summary(); }],
     ['POST', 'bots/:bot/commands', async (b) => { if (b.status !== 'on') throw fail(400, 'Start the bot first'); await b.register(true); return b.summary(); }],
     ['POST', 'bots/:bot/test', async (b, _, req) => { const { page, node, vars } = await json(req); if (!vars || typeof vars !== 'object' || Array.isArray(vars)) throw fail(400, 'Sample values must be an object'); return { run: await b.test(page, node, vars) }; }],
+    ['POST', 'bots/:bot/hooks/:name', async (b, p, req) => { if (!p.name.trim() || p.name.length > 60) throw fail(400, 'Give the webhook a name'); return b.hook(p.name, (await json(req)).renew === true); }],
     ['GET', 'bots/:bot/runs', (b) => b.runs],
     ['GET', 'bots/:bot/places', (b) => b.places()],
     ['GET', 'bots/:bot/data', (b) => b.store.names()],
@@ -160,6 +161,18 @@ export async function createApp({ dataDir = process.env.DATA_DIR ?? path.join(RO
     throw fail(404, 'Not found');
   }
 
+  /** Anyone may post here without signing in. The long random key in the address is what lets them in. */
+  const tries = new Map();
+  async function hook(req, res, url) {
+    const key = url.pathname.slice(6); let bot; let name; for (const b of bots.values()) { name = b.hookName(key); if (name !== null) { bot = b; break; } }
+    if (!bot) throw fail(404, 'Not found'); if (req.method !== 'POST') { res.setHeader('allow', 'POST'); throw fail(405, 'This address works. Send a POST to it.'); }
+    if (bot.status !== 'on') throw fail(503, 'The bot is stopped');
+    const minute = Math.floor(Date.now() / 6e4); const t = tries.get(key); if (t?.minute === minute ? ++t.n > 60 : !tries.set(key, { minute, n: 1 })) throw fail(429, 'That is more than 60 in a minute');
+    const raw = (await body(req, 1e6)).toString('utf8'); const type = req.headers['content-type'] ?? ''; let got = raw;
+    if (/x-www-form-urlencoded/i.test(type)) got = Object.fromEntries(new URLSearchParams(raw)); else { try { got = JSON.parse(raw); } catch { if (/json/i.test(type)) throw fail(400, 'Broken JSON'); } }
+    bot.receive(name, { body: got, query: Object.fromEntries(url.searchParams) }); send(res, 202, { ok: true });
+  }
+
   const dist = path.join(ROOT, 'web', 'dist');
   function page(req, res, url) {
     let f = path.join(dist, path.normalize(decodeURIComponent(url.pathname)));
@@ -180,8 +193,9 @@ export async function createApp({ dataDir = process.env.DATA_DIR ?? path.join(RO
   const server = http.createServer(async (req, res) => {
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('x-frame-options', 'DENY');
     res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' https://cdn.discordapp.com data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
-    try { const url = new URL(req.url, 'http://x'); if (!known(req)) throw fail(403, "OSBot doesn't answer to this address. Add it in Sign-in settings, or switch on a way to sign in."); if (url.pathname.startsWith('/api/')) await api(req, res, url); else if (!(await signIn(req, res, url))) page(req, res, url); } catch (e) {
+    try { const url = new URL(req.url, 'http://x'); if (url.pathname.startsWith('/hook/')) return await hook(req, res, url); if (!known(req)) throw fail(403, "OSBot doesn't answer to this address. Add it in Sign-in settings, or switch on a way to sign in."); if (url.pathname.startsWith('/api/')) await api(req, res, url); else if (!(await signIn(req, res, url))) page(req, res, url); } catch (e) {
       const status = e.status >= 400 && e.status < 600 ? e.status : e instanceof URIError || e.code === 'ERR_INVALID_URL' ? 400 : 500; if (status === 500) console.error(e);
+      if (status === 413) res.setHeader('connection', 'close'); // the rest of it was never read, so nothing else can follow on this connection
       if (!res.headersSent) send(res, status, { error: status === 500 ? 'Something broke. See the server log.' : e.message, ...e.extra }); else res.end();
     }
   });

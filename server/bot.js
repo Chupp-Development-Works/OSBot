@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { ApplicationCommandType, ChannelFlags, Client, GatewayIntentBits, InteractionContextType, Partials } from 'discord.js';
 import { BLOCKS } from './blocks/index.js';
 import { PRIVILEGED } from './blocks/events.js';
-import { cronMatches } from './blocks/starts.js';
+import { clock, schedule } from './when.js';
 import { Run, fill, matches, optionValue } from './engine.js';
 import { Store, readJson, writeJson } from './store.js';
 import { Voice } from './voice.js';
@@ -18,7 +18,7 @@ const KEEP_RUNS = 50; const MAX_ACTIVE = 200;
 /** A bot is one folder: flow.json, data.db, files/, plus settings and secrets that are never exported. */
 export class Bot {
   constructor(id, dir, broadcast) {
-    Object.assign(this, { id, dir, broadcast, client: null, status: 'off', error: null, runs: [], active: new Set(), waiters: new Set(), triggers: [], timers: [], count: { runs: 0, failed: 0 } });
+    Object.assign(this, { id, dir, broadcast, client: null, status: 'off', error: null, runs: [], active: new Set(), waiters: new Set(), heard: new Map(), triggers: [], timers: [], count: { runs: 0, failed: 0 } });
     this.filesDir = path.join(dir, 'files'); fs.mkdirSync(this.filesDir, { recursive: true });
     this.settings = readJson(path.join(dir, 'settings.json'), { name: id, testServer: '', autostart: false });
     this.private = readJson(path.join(dir, 'secrets.json'), { token: '', values: {} });
@@ -200,20 +200,24 @@ export class Bot {
     // One interaction can only be answered once, so only the closest match runs.
     if (hits[0]) this.launch(hits[0], vars, { interaction: i }); else if (!i.isAutocomplete()) this.log(`Nothing handles ${i.commandName ? `/${full()}` : `"${i.customId}"`}`);
   }
+  serverVar(id) { const all = this.client?.guilds.cache; return P.server(id ? all?.get(id) : all?.size === 1 ? all.first() : null) ?? null; }
+  /** One tick a minute for the schedules, and one every few seconds for planned runs. */
   schedule() {
     for (const t of this.timers) clearInterval(t); this.timers = [];
-    const fire = (t, server) => { const g = server ? this.client?.guilds.cache.get(server) : this.client?.guilds.cache.size === 1 ? this.client.guilds.cache.first() : null; this.launch(t, { now: Math.floor(Date.now() / 1000), server: P.server(g) ?? null }); };
-    const timed = [];
-    for (const t of this.triggers.filter((x) => x.node.type === 'start.schedule')) {
-      const c = fill(t.def.fields, t.node.data, null);
-      if (c.mode === 'every') { if (c.every >= 1 && c.every <= 35000) this.timers.push(setInterval(fire, c.every * 60000, t, c.server)); } else timed.push([t, c]);
-    }
-    if (!timed.length) return;
-    let last = Math.floor(Date.now() / 60000);
-    this.timers.push(setInterval(() => {
-      const minute = Math.floor(Date.now() / 60000); if (minute === last) return; last = minute;
-      for (const [t, c] of timed) { try { if (cronMatches(c.cron, new Date())) fire(t, c.server); } catch { /* shown in the editor as an issue */ } }
-    }, 1000));
+    const timed = this.triggers.filter((x) => x.node.type === 'start.schedule').flatMap((t) => { try { const c = fill(t.def.fields, t.node.data, null); return [{ t, c, test: schedule(c) }]; } catch { return []; } }); // what's wrong shows in the editor
+    if (timed.length) { let last = Math.floor(Date.now() / 60000); this.timers.push(setInterval(() => { const now = Math.floor(Date.now() / 60000); if (now > last) this.tick(timed, last = now); }, 1000)); }
+    const plans = () => { for (const p of this.store.due()) { this.store.unplan(p.id); const t = this.triggers.find((x) => x.node.type === 'start.function' && x.node.data?.name === p.name); if (t) this.launch(t, p.vars); else this.log(`A planned run of "${p.name}" was dropped, because there is no function with that name now`); } };
+    plans(); this.timers.push(setInterval(plans, 2000));
+  }
+  tick(timed, minute) { for (const { t, c, test } of timed) if (test(clock(new Date(minute * 60000), c.zone || undefined), minute)) this.launch(t, { now: minute * 60, server: this.serverVar(c.server) }); }
+
+  // ---- webhooks. The address is the only key, so it lives with the token and is never exported.
+  hook(name, renew) { const h = this.private.hooks ??= {}; if (renew || !Object.hasOwn(h, name)) { h[name] = crypto.randomBytes(24).toString('base64url'); this.savePrivate(); } return { path: `/hook/${h[name]}`, last: this.heard.get(name) ?? null }; }
+  /** The name behind a key, when a block still uses it. */
+  hookName(key) { const name = Object.entries(this.private.hooks ?? {}).find(([, k]) => k === key)?.[0]; return name !== undefined && this.triggers.some((t) => t.node.type === 'start.webhook' && t.node.data?.name === name) ? name : null; }
+  receive(name, vars) {
+    this.heard.set(name, { at: Date.now(), ...structuredClone(vars) }); this.emit('hook', { name });
+    for (const t of this.triggers) if (t.node.type === 'start.webhook' && t.node.data?.name === name) this.launch(t, { ...structuredClone(vars), server: this.serverVar(t.node.data.server) });
   }
   async test(pageId, nodeId, vars) {
     const page = this.flow.pages.find((p) => p.id === pageId); const node = page?.nodes.find((n) => n.id === nodeId); const def = node && BLOCKS.get(node.type);

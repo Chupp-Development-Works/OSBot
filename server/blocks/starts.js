@@ -30,12 +30,17 @@ export default [
   t('start.select', 'Menu choice made', 'Commands', [customId], ['values', 'extra', 'custom_id', 'message', ...base]),
   t('start.modal', 'Form submitted', 'Commands', [customId], ['fields', 'extra', 'custom_id', 'message', ...base]),
   t('start.schedule', 'On a schedule', 'Timers', [
-    { key: 'mode', label: 'Runs', kind: 'select', options: ['every', 'at set times'], default: 'every' },
+    { key: 'mode', label: 'Runs', kind: 'select', options: ['every', 'daily', 'weekly', 'monthly', 'once', 'at set times'], names: { every: 'Every so many minutes', daily: 'Every day', weekly: 'On certain days', monthly: 'Every month', once: 'Once', 'at set times': 'Custom (cron)' }, default: 'every' },
     { key: 'every', label: 'Every how many minutes', kind: 'number', default: 60, show: { mode: ['every'] } },
-    { key: 'cron', label: 'Times (cron)', kind: 'text', raw: true, default: '0 9 * * *', show: { mode: ['at set times'] }, help: 'minute hour day month weekday, in the machine\'s time zone. "0 9 * * 1-5" is 9:00 on weekdays.' },
+    { key: 'days', label: 'Days', kind: 'days', default: ['Mon'], show: { mode: ['weekly'] } }, { key: 'day', label: 'Day of the month', kind: 'number', default: 1, show: { mode: ['monthly'] }, help: '31 is the last day of any month.' },
+    { key: 'time', label: 'At', kind: 'text', raw: true, default: '9:00', show: { mode: ['daily', 'weekly', 'monthly'] }, help: 'For more than one time, use commas: 9:00, 18:30.' }, { key: 'date', label: 'Date and time', kind: 'date', show: { mode: ['once'] } },
+    { key: 'cron', label: 'Times (cron)', kind: 'text', raw: true, default: '0 9 * * *', show: { mode: ['at set times'] }, help: 'minute hour day month weekday. "0 9 * * 1-5" is 9:00 on weekdays.' },
+    { key: 'zone', label: 'Time zone', kind: 'zone', show: { mode: ['daily', 'weekly', 'monthly', 'once', 'at set times'] } },
     { key: 'server', label: 'Server ID', kind: 'text', help: 'Only needed when the bot is in several servers.' },
   ], ['now', 'server']),
-  t('start.function', 'Function', 'Timers', [{ key: 'name', label: 'Name', kind: 'text', required: true, raw: true, help: 'Run it from any page with "Run function".' }], ['input']),
+  t('start.webhook', 'Webhook received', 'Web', [{ key: 'name', label: 'Name', kind: 'text', required: true, raw: true, help: 'Such as uplight. Each name gets an address of its own.' }, { key: 'server', label: 'Server ID', kind: 'text', help: 'Only needed when the bot is in several servers.' }], ['body', 'query', 'server'], { help: 'Another app starts this flow by sending something to its address.' }),
+  t('start.function', 'Function', 'Functions', [{ key: 'name', label: 'Name', kind: 'text', required: true, raw: true, help: 'It becomes a block of its own, under Logic.' }, { key: 'about', label: 'What it does', kind: 'text', raw: true },
+    { key: 'inputs', label: 'It asks for', kind: 'list', raw: true, item: [{ key: 'name', label: 'Name', kind: 'text' }, { key: 'help', label: 'Hint', kind: 'text' }] }, { key: 'exits', label: 'Ways out', kind: 'text', raw: true, help: 'Such as: yes, no. Each one gets a wire. Pick one with "Return a value".' }], ['input'], { help: 'Build something once, and use it in any flow.' }),
   t('start.track', 'Track started', 'Voice', [], ['track', 'queue_length', 'channel', 'server'], { event: 'voice:start' }),
   t('start.trackEnd', 'Track finished', 'Voice', [], ['track', 'queue_length', 'channel', 'server'], { event: 'voice:end' }),
   t('start.queueEnd', 'Queue finished', 'Voice', [], ['channel', 'server'], { event: 'voice:empty' }),
@@ -44,22 +49,3 @@ export default [
 ];
 
 /** Checks one five-field cron expression against a date. */
-export function cronMatches(expr, d) {
-  const parts = String(expr).trim().split(/\s+/);
-  if (parts.length !== 5) throw new Error('A schedule needs five parts: minute hour day month weekday');
-  const now = [d.getMinutes(), d.getHours(), d.getDate(), d.getMonth() + 1, d.getDay()];
-  const range = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]];
-  const hit = parts.map((part, i) => part.split(',').some((piece) => {
-    const m = piece.match(/^(?:\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/);
-    if (!m) throw new Error(`"${piece}" is not a valid schedule part`);
-    const step = Number(m[3] ?? 1);
-    const lo = m[1] === undefined ? range[i][0] : Number(m[1]);
-    const hi = m[1] === undefined ? range[i][1] : m[2] !== undefined ? Number(m[2]) : m[3] ? range[i][1] : lo;
-    if (step < 1 || lo < range[i][0] || hi > range[i][1] || lo > hi) throw new Error(`"${piece}" is out of range`);
-    const values = i === 4 && now[4] === 0 ? [0, 7] : [now[i]]; // Sunday is 0 or 7
-    return values.some((v) => v >= lo && v <= hi && (v - lo) % step === 0);
-  }));
-  const dayRestricted = !parts[2].startsWith('*'); const weekRestricted = !parts[4].startsWith('*');
-  const day = dayRestricted && weekRestricted ? hit[2] || hit[4] : hit[2] && hit[4]; // standard cron rule
-  return hit[0] && hit[1] && hit[3] && day;
-}

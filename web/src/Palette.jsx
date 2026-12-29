@@ -7,7 +7,7 @@ const TABS = [['trigger', 'Starts'], ['action', 'Actions'], ['logic', 'Logic']];
 const tabOf = (b) => (b.kind === 'data' ? 'logic' : b.kind);
 
 export default function Palette({ onPick, onlyBlocks = false, autoFocus = false }) {
-  const { blocks } = useEditor(); const [tab, setTab] = useState(onlyBlocks ? 'action' : 'trigger'); const [q, setQ] = useState('');
+  const { blocks, functions } = useEditor(); const [tab, setTab] = useState(onlyBlocks ? 'action' : 'trigger'); const [q, setQ] = useState('');
   const groups = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean); const out = new Map();
     for (const b of blocks.values()) {
@@ -15,8 +15,9 @@ export default function Palette({ onPick, onlyBlocks = false, autoFocus = false 
       if (words.length ? !words.every((w) => `${b.title} ${b.category} ${b.type}`.toLowerCase().includes(w)) : tabOf(b) !== tab) continue;
       const key = words.length ? `${{ trigger: 'Starts', action: 'Actions', logic: 'Logic', data: 'Logic' }[b.kind]}: ${b.category}` : b.category; if (!out.has(key)) out.set(key, []); out.get(key).push(b);
     }
-    return [...out];
-  }, [blocks, tab, q, onlyBlocks]);
+    const mine = [...functions].filter(([name, x]) => (words.length ? words.every((w) => `${name} ${x.about ?? ''} function`.toLowerCase().includes(w)) : tab === 'logic')).map(([name, x]) => ({ type: `logic.call:${name}`, title: name, help: x.about, kind: 'logic', category: 'Functions' }));
+    return [...(mine.length ? [['Your functions', mine]] : []), ...out];
+  }, [blocks, functions, tab, q, onlyBlocks]);
   const first = groups[0]?.[1][0];
   return <div className="palette">
     <input type="search" aria-label="Search blocks" placeholder="Search blocks" value={q} autoFocus={autoFocus} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && first) onPick(first.type); }} />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { get } from './api.js';
+import { api, enc, get } from './api.js';
 import { useEditor } from './context.js';
 import { Icon } from './icons.jsx';
 import { libraryAt, low } from './values.js';
@@ -9,9 +9,11 @@ const shorten = (v) => { const s = v === null || v === undefined || v === '' ? '
 
 /** Every value a block can use, next to its form. onPick gets the whole {{tag}}. */
 export default function Library({ page, node, into, onPick, onClose }) {
-  const { blocks, trace, botId, secrets, pages } = useEditor(); const [kept, setKept] = useState([]); const [cat, setCat] = useState('all'); const [q, setQ] = useState(''); const [look, setLook] = useState(''); const [done, setDone] = useState(''); const box = useRef(null);
+  const { blocks, trace, botId, secrets, pages, hookBeat } = useEditor(); const [kept, setKept] = useState([]); const [heard, setHeard] = useState({}); const [cat, setCat] = useState('all'); const [q, setQ] = useState(''); const [look, setLook] = useState(''); const [done, setDone] = useState(''); const box = useRef(null);
   useEffect(() => { get(`bots/${botId}/data`).then(setKept, () => {}); box.current?.focus(); }, [botId]);
-  const cats = useMemo(() => libraryAt({ page, nodeId: node.id, blocks, trace, kept, secrets, pages }), [page, node.id, blocks, trace, kept, secrets, pages]);
+  const hooks = page.nodes.filter((n) => n.data.block === 'start.webhook' && n.data.f.name).map((n) => n.data.f.name).join('\n');
+  useEffect(() => { for (const name of hooks ? hooks.split('\n') : []) api('POST', `bots/${botId}/hooks/${enc(name)}`, {}).then((h) => h.last && setHeard((x) => ({ ...x, [name]: h.last })), () => {}); }, [hooks, botId, hookBeat]);
+  const cats = useMemo(() => libraryAt({ page, nodeId: node.id, blocks, trace, kept, secrets, pages, heard }), [page, node.id, blocks, trace, kept, secrets, pages, heard]);
   const words = q.trim().toLowerCase().replace(/[{}]/g, '').split(/\s+/).filter(Boolean); const fits = (c, g, i) => words.every((w) => `${c.title} ${g.title} ${i.label} ${i.path} ${i.also ?? ''}`.toLowerCase().includes(w));
   const shown = cats.filter((c) => words.length || cat === 'all' || c.id === cat).map((c) => ({ ...c, groups: c.groups.map((g) => ({ ...g, items: g.items.filter((i) => fits(c, g, i)) })).filter((g) => g.items.length) })).filter((c) => c.groups.length || (!words.length && c.tip));
   const pick = (i) => { const tag = `{{${i.path}${look ? ` | ${look}` : ''}}}`; setDone(onPick(tag) ? `Added ${low(i.label)}` : `Copied ${tag}`); };

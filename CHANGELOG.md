@@ -1,5 +1,15 @@
 # Changes
 
+## 0.6.0
+
+- **Webhook received**: other apps can start a flow by posting to an address of its own. Whatever they send shows up in **Variables**.
+- **On a schedule** has every day, certain days, every month and once, with a time zone. It shows the next times it runs.
+- **Function** can ask for things and have several ways out, such as yes and no. Each one becomes a block of its own under **Logic**.
+- **Run function later** plans a run, for example for a reminder. It still happens when OSBot restarts in between. **Cancel a planned run** takes it back.
+- A command's option is a value by its own name: an option called `lynchar` is `{{lynchar.name}}`, only in that command. The longer forms still work.
+- "Every so many minutes" keeps its rhythm after a save or a restart.
+- After something too large was refused, the next request could hang for a few seconds.
+
 ## 0.5.0
 
 - **Variables** opens a library next to the form. Search it, or pick a kind: command, people, messages, channels, results, saved data. Typing `{{` in a field opens it too.

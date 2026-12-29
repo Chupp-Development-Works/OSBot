@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionType as T, ApplicationCommandType, InteractionContextType, PermissionFlagsBits } from 'discord.js';
 import { BLOCKS } from './blocks/index.js';
-import { OPTION_TYPES, cronMatches } from './blocks/starts.js';
+import { OPTION_TYPES } from './blocks/starts.js';
+import { schedule } from './when.js';
 import { fill } from './engine.js';
 
 const NAME = /^[-_\p{L}\p{N}]{1,32}$/u;
@@ -52,7 +53,7 @@ export function commands(flow) {
 }
 
 export function validate(flow) {
-  const { issues } = commands(flow); const functions = new Set(flow.pages.flatMap((p) => p.nodes.filter((n) => n.type === 'start.function').map((n) => n.data?.name)));
+  const { issues } = commands(flow); const seenFns = new Set(); const functions = new Set(flow.pages.flatMap((p) => p.nodes.filter((n) => n.type === 'start.function').map((n) => n.data?.name)));
   for (const page of flow.pages) {
     const into = new Set(page.edges.map((e) => e.target)); const from = new Set(page.edges.map((e) => e.source));
     for (const node of page.nodes) {
@@ -62,8 +63,9 @@ export function validate(flow) {
       const shown = (f) => !f.show || Object.entries(f.show).every(([k, w]) => w.includes(d[k] ?? def.fields.find((x) => x.key === k)?.default));
       for (const f of def.fields) { const v = d[f.key] === undefined ? f.default : d[f.key]; if (f.required && f.kind !== 'list' && shown(f) && (v === undefined || v === '') && !issues.some((i) => i.node === node.id)) add(`"${f.label}" is empty`); }
       if (def.kind === 'trigger') { if (!from.has(node.id)) add('Nothing is connected to this start', 'warning'); } else if (!into.has(node.id)) add('No wire leads here, so it never runs', 'warning');
-      if (node.type === 'start.schedule') { try { if (d.mode === 'at set times') cronMatches(d.cron ?? '0 9 * * *', new Date()); else if (!(Number(d.every ?? 60) >= 1)) throw new Error('The shortest repeat is 1 minute'); } catch (e) { add(e.message); } }
-      if (node.type === 'logic.call' && d.name && !String(d.name).includes('{{') && !functions.has(d.name)) add(`There is no function called "${d.name}"`);
+      if (node.type === 'start.schedule') { try { schedule(fill(def.fields, d, null)); } catch (e) { add(e.message); } }
+      if (node.type === 'start.function' && d.name) { if (seenFns.has(d.name)) add(`There are two functions called "${d.name}", so only the first one runs`); seenFns.add(d.name); }
+      if (['logic.call', 'logic.later'].includes(node.type) && d.name && !String(d.name).includes('{{') && !functions.has(d.name)) add(`There is no function called "${d.name}"`);
     }
   }
   return issues;

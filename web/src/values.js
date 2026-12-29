@@ -9,22 +9,25 @@ export const low = (s) => (/^ID\b/.test(s) ? s : s[0].toLowerCase() + s.slice(1)
 const at = (o, path) => path.split('.').reduce((v, k) => v?.[k], o);
 const WHOSE = { member: 'The member who did it, in this server', user: 'Whoever did it, in every server', server: 'This server', channel: 'This channel', global: 'The whole bot' };
 
-/** What a slash command's own values are called, such as lynch for /lynch. The engine makes the same ones. */
-const TAKEN = ['user', 'member', 'channel', 'server', 'options', 'locale', 'now', 'bot', 'secret', 'saved', 'error'];
-const commandName = (f) => { const n = String(f.name ?? '').trim().replace(/^\//, '').toLowerCase().replace(/\s+/g, '_'); return n && !TAKEN.includes(n) ? n : null; };
+/** Names that already mean something else, so an option called this keeps its long form. */
+const TAKEN = ['user', 'member', 'channel', 'server', 'options', 'locale', 'now', 'bot', 'secret', 'saved', 'error', 'input', 'item', 'index', 'message'];
+/** The insides of what a webhook got last, as paths. */
+const insides = (v, path = 'body', depth = 0) => (v && typeof v === 'object' && depth < 5 ? Object.entries(v).slice(0, Array.isArray(v) ? 2 : 40).filter(([k]) => !/[.|{}]/.test(k)).flatMap(([k, x]) => insides(x, `${path}.${k}`, depth + 1)) : [[path, v]]);
 
-export function libraryAt({ page, nodeId, blocks, trace, kept, secrets, pages }) {
-  const cats = [['options', 'Command and form', 'Commands'], ['people', 'People', 'Members'], ['messages', 'Messages', 'Messages'], ['places', 'Channels and server', 'Channels'], ['results', 'Results of blocks', 'flow'], ['saved', 'Saved data', 'Data'], ['more', 'Bot and time', 'Bot'], ['secrets', 'Secrets', 'settings']].map(([id, title, icon]) => ({ id, title, icon, groups: [], tip: null })); const by = Object.fromEntries(cats.map((c) => [c.id, c]));
+export function libraryAt({ page, nodeId, blocks, trace, kept, secrets, pages, heard = {} }) {
+  const cats = [['options', 'Command and form', 'Commands'], ['people', 'People', 'Members'], ['messages', 'Messages', 'Messages'], ['results', 'Results of blocks', 'flow'], ['places', 'Channels and server', 'Channels'], ['saved', 'Saved data', 'Data'], ['more', 'Bot and time', 'Bot'], ['secrets', 'Secrets', 'settings']].map(([id, title, icon]) => ({ id, title, icon, groups: [], tip: null })); const by = Object.fromEntries(cats.map((c) => [c.id, c]));
   const put = (cat, id, title, item) => { const c = by[cat]; let g = c.groups.find((x) => x.id === id); if (!g) c.groups.push(g = { id, title, items: [] }); if (!g.items.some((x) => x.path === item.path)) g.items.push(item); };
-  for (const v of valuesAt(page, nodeId, blocks)) {
+  const all = valuesAt(page, nodeId, blocks); const results = new Set(all.flatMap((v) => v.paths.filter((p) => !p.startsWith('options.')).map((p) => p.split('.')[0])));
+  for (const v of all) {
     const n = page.nodes.find((x) => x.id === v.id); const def = n && blocks.get(n.data.block); const f = n?.data.f ?? {}; const ran = trace?.nodes.get(v.id)?.out; const from = `${v.title}${v.name ? ` ${v.name}` : ''}`;
     const given = new Set(def?.gives ?? []); const own = def?.saveAs ? f.saveAs || def.saveAs : def?.type === 'tool.var' ? f.name : null; const vars = def?.kind === 'trigger' ? { ...sample(def, f), ...(ran ?? {}) } : own ? { [own]: ran } : {};
     for (const path of v.paths) {
       const [root, ...rest] = path.split('.'); const leaf = rest.join('.'); const example = at(vars, path);
       if (v.id === 'error') { put('results', 'error', 'What went wrong', { path, label: leaf === 'message' ? 'The reason' : 'The block that failed' }); continue; }
       if (root === 'member' && given.has('user')) continue; // the same person
-      if (root === 'options') { const [name, ...more] = rest; const o = (f.options ?? []).find((x) => x.name === name); const all = f.options ?? []; const cmd = commandName(f); const only = o?.type === 'user' && all.filter((x) => x.type === 'user').length === 1 && !all.some((x) => x.name === more[0]);
-        put('options', `${v.id}options`, f.name ? `/${String(f.name).replace(/^\//, '')}` : from, { path: cmd ? [cmd, ...(only ? more : rest)].join('.') : path, also: path, example, label: more.length ? `${tidy(name)}: ${low(LEAF[more.join('.')] ?? more.join(' '))}` : tidy(name) }); continue; }
+      if (root === 'options') { const [name, ...more] = rest; const o = (f.options ?? []).find((x) => x.name === name); put('options', `${v.id}options`, f.name ? `/${String(f.name).replace(/^\//, '')}` : from, { path: TAKEN.includes(name) || results.has(name) ? path : rest.join('.'), also: path, example, label: more.length ? `${tidy(name)}: ${low(LEAF[more.join('.')] ?? more.join(' '))}` : tidy(name) }); continue; }
+      if (root === 'body') { const last = heard[f.name]; if (last) for (const [p, x] of insides(last.body).slice(0, 80)) put('results', `${v.id}body`, `What ${f.name} sent last`, { path: p, example: x, label: tidy(p.split('.').slice(1).join(' ') || 'everything') }); else { put('results', `${v.id}body`, from, { path: 'body', label: 'Everything it sent' }); by.results.tip = 'Send something to the webhook once, and every part of it shows here.'; } continue; }
+      if (root === 'input') { put('options', `${v.id}input`, `Function ${f.name ?? ''}`, { path, example, label: leaf ? tidy(leaf) : 'What it was given' }); continue; }
       if (root === 'fields') { put('options', `${v.id}fields`, from, { path, example, label: leaf ? tidy(leaf) : 'Everything filled in' }); continue; }
       const cat = root === own ? 'results' : KIND[root] ?? (root === 'locale' || root === 'now' ? 'more' : 'results');
       put(cat, `${v.id}${root}`, root === own ? from : ROOT[root] ?? from, { path, example, label: LEAF[leaf || root] ?? tidy(leaf || root) });

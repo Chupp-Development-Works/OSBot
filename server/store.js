@@ -19,7 +19,8 @@ export class Store {
     this.db = new DatabaseSync(file);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;
       CREATE TABLE IF NOT EXISTS vars(scope TEXT, owner TEXT, name TEXT, value TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(name,scope,owner)) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS cooldowns(key TEXT PRIMARY KEY, until INTEGER NOT NULL) WITHOUT ROWID;`);
+      CREATE TABLE IF NOT EXISTS cooldowns(key TEXT PRIMARY KEY, until INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS planned(id TEXT PRIMARY KEY, at INTEGER NOT NULL, name TEXT NOT NULL, vars TEXT NOT NULL) WITHOUT ROWID;`);
     const p = (s) => this.db.prepare(s);
     this.q = {
       get: p('SELECT value FROM vars WHERE name=? AND scope=? AND owner=?'),
@@ -30,6 +31,7 @@ export class Store {
       top: p(`SELECT owner, value FROM vars WHERE name=? AND scope=? AND owner LIKE ? AND json_type(value) IN ('integer','real') ORDER BY CAST(value AS REAL) DESC LIMIT ?`),
       cdGet: p('SELECT until FROM cooldowns WHERE key=?'),
       cdSet: p('INSERT INTO cooldowns VALUES(?,?) ON CONFLICT(key) DO UPDATE SET until=excluded.until'),
+      plan: p('INSERT INTO planned VALUES(?,?,?,?)'), unplan: p('DELETE FROM planned WHERE id=?'), due: p('SELECT * FROM planned WHERE at<=? ORDER BY at LIMIT 50'), planned: p('SELECT COUNT(*) n FROM planned'),
       cdPurge: p('DELETE FROM cooldowns WHERE until<?'),
     };
   }
@@ -58,6 +60,9 @@ export class Store {
     this.q.cdSet.run(key, now + seconds * 1000);
     return 0;
   }
+  plan(id, at, name, vars) { if (this.q.planned.get().n >= 5000) throw new Error('5,000 runs are planned already'); this.q.plan.run(id, at, name, JSON.stringify(vars)); }
+  unplan(id) { return this.q.unplan.run(id).changes > 0; }
+  due(now = Date.now()) { return this.q.due.all(now).map((r) => ({ ...r, vars: JSON.parse(r.vars) })); }
   close() { this.db.close(); }
 }
 
