@@ -109,7 +109,7 @@ export default function App({ id: botId, view, me, onOut }) {
 
   const shownRun = runs.find((r) => r.id === (pickedRun ?? live)); const trace = useMemo(() => (page ? traceOf(shownRun, page) : null), [shownRun, page]);
   const issues = useMemo(() => { const m = new Map(); for (const i of issueList) if (!m.has(i.node) || i.level === 'error') m.set(i.node, i); return m; }, [issueList]);
-  const reloadPlaces = useCallback(() => { get(`bots/${botId}/places`).then(setPlaces).catch(() => {}); }, [botId]); const ctx = useMemo(() => ({ blocks, issues, trace, places, reloadPlaces }), [blocks, issues, trace, places, reloadPlaces]);
+  const reloadPlaces = useCallback(() => { get(`bots/${botId}/places`).then(setPlaces).catch(() => {}); }, [botId]); const cut = useCallback((id) => { commit(); edit((p) => ({ edges: p.edges.filter((e) => e.id !== id) })); }, [commit, edit]); const ctx = useMemo(() => ({ blocks, issues, trace, places, reloadPlaces, cut }), [blocks, issues, trace, places, reloadPlaces, cut]);
   // The block's form takes room from the canvas, so a block it would hide slides back into view.
   const chosen = page?.nodes.filter((n) => n.selected); const soloId = chosen?.length === 1 ? chosen[0].id : null;
   useEffect(() => { if (!soloId || view !== 'flow') return; const t = setTimeout(() => { const el = wrap.current?.querySelector(`.react-flow__node[data-id="${soloId}"]`); if (!el) return; const n = el.getBoundingClientRect(); const c = wrap.current.getBoundingClientRect(); const over = n.right - (c.right - 24); if (over > 0 && n.left < c.right + 340) { const v = flow.getViewport(); flow.setViewport({ ...v, x: v.x - over }, { duration: 180 }); } }, 40); return () => clearTimeout(t); }, [soloId, view, flow]);

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.2
+
+- Point at a wire, or tap it on a phone, to get an X that deletes it.
+
 ## 0.3.1
 
 - **Play audio** and **Speak text** wait until people in the channel can hear the bot. Before, the start of a sound was lost while Discord set up its encryption, and a short one was lost completely.

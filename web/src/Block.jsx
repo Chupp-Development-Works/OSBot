@@ -33,6 +33,7 @@ export const Block = memo(function Block({ id, data, selected }) {
 });
 
 export const Wire = memo(function Wire({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, sourceHandleId, selected }) {
-  const { trace } = useEditor(); const [d] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }); const lit = trace?.edges.has(id);
-  return <><BaseEdge id={id} path={d} interactionWidth={22} className={`wire${lit ? ' lit' : ''}${sourceHandleId === 'error' ? ' err' : ''}${selected ? ' on' : ''}`} />{lit && <path d={d} className="pulse" pathLength="100" />}</>;
+  const { trace, cut } = useEditor(); const [d, x, y] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }); const lit = trace?.edges.has(id);
+  return <><BaseEdge id={id} path={d} interactionWidth={22} className={`wire${lit ? ' lit' : ''}${sourceHandleId === 'error' ? ' err' : ''}${selected ? ' on' : ''}`} />{lit && <path d={d} className="pulse" pathLength="100" />}
+    <g className="cut nodrag nopan" transform={`translate(${x} ${y})`} role="button" aria-label="Delete this wire" onClick={(e) => { e.stopPropagation(); cut(id); }}><title>Delete this wire</title><circle className="reach" r="17" /><circle r="10" /><path d="M-3.500-3.500l7 7M3.500-3.500l-7 7" /></g></>;
 });

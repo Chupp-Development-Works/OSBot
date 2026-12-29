@@ -193,6 +193,8 @@ A bot has four pages, on the left: **Flow**, **Data**, **Runs** and **Settings**
 
 A block with several ways out, such as **If**, has a wire for each. If two wires leave the same spot, the one that leads higher up runs first.
 
+To delete a wire, point at it, or tap it on a phone, and select the **X** in the middle.
+
 | Key | What it does |
 | --- | --- |
 | Ctrl+S | Save |
