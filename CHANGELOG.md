@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.3
+
+- A new logo: a nut with eyes.
+
 ## 0.3.2
 
 - Point at a wire, or tap it on a phone, to get an X that deletes it.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 
-export const Mark = () => <span className="mark"><svg viewBox="8 6 48 48" aria-hidden="true"><path d="M33 11.5a19 19 0 1 1-9.2 35.6L13 50.5l3.4-10.8A19 19 0 0 1 33 11.5z" /><path className="eyes" d="M26.5 27.5v6.5M39.5 27.5v6.5" /></svg><b>OS<i>Bot</i></b></span>;
+export const Mark = () => <span className="mark"><svg viewBox="5 5 54 54" aria-hidden="true"><path d="M23 13.5h18a4 4 0 0 1 3.5 2L53 30a4 4 0 0 1 0 4l-8.500 14.500a4 4 0 0 1-3.500 2H23a4 4 0 0 1-3.500-2L11 34a4 4 0 0 1 0-4l8.500-14.500a4 4 0 0 1 3.500-2z" /><path className="eyes" d="M26.5 29v6M37.5 29v6" /></svg><b>OS<i>Bot</i></b></span>;
 
 /** How someone signs in is their picture. */
 export const WAYS = { access: 'Cloudflare', google: 'Google', discord: 'Discord', password: 'the password' };

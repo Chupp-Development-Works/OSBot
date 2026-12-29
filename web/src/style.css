@@ -29,9 +29,9 @@ select { appearance: none; padding-right: 32px; background: var(--panel) url("da
 .loading { padding: 40px; color: var(--soft); }
 
 .mark { display: inline-flex; align-items: center; gap: 7px; font-size: 20px; letter-spacing: -.02em; } .mark b { font-weight: 800; } .mark i { font-style: normal; color: var(--brand-ink); }
-.mark svg { width: 27px; height: 27px; } .mark path { fill: none; stroke: currentColor; stroke-width: 8; stroke-linejoin: round; } .mark .eyes { stroke: var(--brand-ink); stroke-width: 6.5; stroke-linecap: round; }
+.mark svg { width: 29px; height: 29px; } .mark path { fill: none; stroke: currentColor; stroke-width: 8; stroke-linejoin: round; } .mark .eyes { stroke: var(--brand-ink); stroke-width: 6; stroke-linecap: round; }
 
-.login { min-height: 100%; display: grid; place-items: center; background: var(--night); color: #f5f2fb; color-scheme: dark; position: relative; overflow: hidden; padding: 20px; }
+.login { --brand-ink: #b794ff; --panel: #282436; --line: #4d4663; --soft: #b3abc7; --ink: #f5f2fb; --bad: #ff9c93; min-height: 100%; display: grid; place-items: center; background: var(--night); color: #f5f2fb; color-scheme: dark; position: relative; overflow: hidden; padding: 20px; }
 .loginwire { position: absolute; inset: 0; width: 100%; height: 100%; } .loginwire path { fill: none; stroke: var(--brand); stroke-width: 5; vector-effect: non-scaling-stroke; }
 .login .box { position: relative; width: min(380px, 100%); background: #332e44; border: 1px solid #4d4663; border-radius: 14px; padding: 28px; display: grid; gap: 14px; } .login h1 { font-size: 26px; line-height: 1.1; } .login p { overflow-wrap: anywhere; } .login form { display: grid; gap: 14px; } .login label { display: grid; gap: 6px; } .login button { padding: 10px; }
 .with { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; border: 1px solid #6b6384; border-radius: 8px; text-decoration: none; font-weight: 600; } .with:hover { background: #3f3954; } .with .face { position: absolute; left: 12px; } .or { display: flex; gap: 12px; align-items: center; color: var(--soft); } .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid #4d4663; }
