@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { useEditor } from './context.js';
 import Place from './Place.jsx';
 import { Icon } from './icons.jsx';
-import { isShown, sample, tone, valuesAt } from './api.js';
+import Library from './Library.jsx';
+import { isShown, sample, tone } from './api.js';
 
 function Field({ field, value, onChange, row, at }) {
   const v = value ?? ''; const id = `f-${row ?? ''}${field.key}`; const ph = field.default !== undefined && field.default !== '' ? String(field.default) : '';
@@ -14,7 +15,8 @@ function Field({ field, value, onChange, row, at }) {
   else if (field.kind === 'color') input = <span className="color"><input type="color" aria-label={`${field.label} picker`} value={/^#[0-9a-f]{6}$/i.test(v) ? v : '#5b6cff'} onChange={(e) => onChange(e.target.value)} /><input id={id} value={v} placeholder="none" onChange={(e) => onChange(e.target.value)} /></span>;
   else if (field.kind === 'channel' || field.kind === 'role' || field.kind === 'user') input = <Place id={id} field={field} value={value} onChange={onChange} page={at.page} nodeId={at.node} />;
   else input = <input id={id} value={v} placeholder={ph} inputMode={field.kind === 'number' ? 'decimal' : undefined} autoComplete="off" onChange={(e) => onChange(e.target.value)} />;
-  return <div className="field"><label htmlFor={id}>{field.label}{field.required && <span title="Needed"> *</span>}</label>{input}{field.help && <small>{field.help}</small>}</div>;
+  const takes = at.lib && !field.raw && ['text', 'area', 'number'].includes(field.kind);
+  return <div className="field"><span className="labels"><label htmlFor={id}>{field.label}{field.required && <span title="Needed"> *</span>}</label>{takes && <button type="button" className="braces" aria-label={`Variables for ${field.label}`} onClick={() => at.lib(document.getElementById(id), field.label)}>{'{ }'} Variables</button>}</span>{input}{field.help && <small>{field.help}</small>}</div>;
 }
 function ListField({ field, value, onChange, at }) {
   const rows = Array.isArray(value) ? value : []; const set = (i, k, v) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
@@ -25,23 +27,25 @@ function ListField({ field, value, onChange, at }) {
 }
 
 export default function Inspector({ page, node, onChange, onTest, onDelete, onDuplicate, onClose }) {
-  const { blocks, issues, trace } = useEditor(); const last = useRef(null); const [test, setTest] = useState(null); const def = blocks.get(node.data.block); const f = node.data.f;
+  const { blocks, issues, trace } = useEditor(); const last = useRef(null); const [lib, setLib] = useState(null); const [test, setTest] = useState(null); const def = blocks.get(node.data.block); const f = node.data.f;
   if (!def) return <div className="scroll pad"><h2>Unknown block</h2><p>This version of OSBot does not have "{node.data.block}". Delete it or update OSBot.</p><button className="danger" onClick={onDelete}>Delete block</button></div>;
-  const set = (k, v) => onChange({ ...f, [k]: v }); const values = def.kind === 'trigger' ? [] : valuesAt(page, node.id, blocks); const problem = issues.get(node.id); const step = trace?.nodes.get(node.id);
-  const insert = (path) => {
-    const el = last.current; const tag = `{{${path}}}`; if (el?.use && el.isConnected) return el.use(tag);
-    if (!el?.isConnected) { navigator.clipboard?.writeText(tag); return; }
-    el.focus(); el.setRangeText(tag, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end'); el.dispatchEvent(new Event('input', { bubbles: true }));
+  const set = (k, v) => onChange({ ...f, [k]: v }); const problem = issues.get(node.id); const step = trace?.nodes.get(node.id);
+  /** Puts a tag where the cursor is. Finishes a "{{" that was typed by hand. */
+  const insert = (tag) => {
+    const el = last.current; if (!el?.isConnected) { navigator.clipboard?.writeText(tag); return false; } if (el.use) { el.use(tag); return true; }
+    let from = el.selectionStart ?? el.value.length; const to = el.selectionEnd ?? from; const open = el.value.slice(0, from).match(/\{\{?\s*$/); if (open) from -= open[0].length;
+    el.setRangeText(tag, from, to, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); return true;
   };
+  const openLib = (el, name) => { last.current = el; setLib({ into: name }); }; const usable = def.kind !== 'trigger';
   const shown = def.fields.filter((x) => isShown(x, f, def.fields)); const groups = [...new Set(shown.map((x) => x.group).filter(Boolean))]; const filled = (g) => shown.some((x) => x.group === g && (Array.isArray(f[x.key]) ? f[x.key].length : f[x.key]));
-  const draw = (x) => <Field key={x.key} at={{ page, node: node.id }} field={x} value={f[x.key]} onChange={(v) => set(x.key, v)} />;
-  return <div className="scroll pad" onFocus={(e) => { const place = e.target.closest('.place'); if (place) last.current = place; else if (e.target.matches('textarea, input:not([type=checkbox]):not([type=color]):not([type=search])')) last.current = e.target; }}>
+  const draw = (x) => <Field key={x.key} at={{ page, node: node.id, lib: usable ? openLib : null }} field={x} value={f[x.key]} onChange={(v) => set(x.key, v)} />;
+  const named = (el) => el.closest('.field')?.querySelector('label')?.textContent.replace(' *', '');
+  return <>{lib && <Library page={page} node={node} into={lib.into} onPick={insert} onClose={() => { setLib(null); last.current?.focus?.(); }} />}<div className="scroll pad" onKeyDown={(e) => { if (lib && e.key === 'Escape') { e.stopPropagation(); setLib(null); } }} onFocus={(e) => { const place = e.target.closest('.place'); const el = place ?? (e.target.matches('textarea, input:not([type=checkbox]):not([type=color]):not([type=search])') ? e.target : null); if (!el) return; last.current = el; setLib((open) => open && { into: named(el) }); }} onInput={(e) => { if (usable && !lib && e.target.id !== 'saveAs' && e.target.selectionStart && e.target.value.slice(0, e.target.selectionStart).endsWith('{{')) openLib(e.target, named(e.target)); }}>
     <header className={`head ${tone(def)}`}><span className="tile"><Icon of={def.category} /></span><h2>{def.title}</h2><button className="x" aria-label="Close" onClick={onClose}><Icon of="close" /></button></header>{def.help && <p className="quiet">{def.help}</p>}{problem && <p className={problem.level === 'error' ? 'bad' : 'warn'}>{problem.message}</p>}
     {step && <details className="seen" open><summary>What happened in this run</summary>{step.error && <p className="bad">{step.error}</p>}{step.in && <><h3>Went in</h3><pre>{JSON.stringify(step.in, null, 2)}</pre></>}{step.out != null && <><h3>Came out</h3><pre>{JSON.stringify(step.out, null, 2)}</pre></>}</details>}
     {def.kind === 'trigger' && (test === null ? <button className="wide" onClick={() => setTest(JSON.stringify(sample(def, f), null, 2))}>Test this flow</button> : <div className="test"><label htmlFor="sample">Pretend this happened</label><textarea id="sample" rows={9} spellCheck={false} value={test} onChange={(e) => setTest(e.target.value)} /><small>A test sends nothing to Discord and saves no data. Web requests that only read do run.</small><div className="acts"><button className="go" onClick={() => onTest(test)}>Run test</button><button onClick={() => setTest(null)}>Close</button></div></div>)}
     {shown.filter((x) => !x.group).map(draw)}
     {groups.map((g) => <details key={`${node.id}${g}`} className="group" open={filled(g)}><summary>{g}</summary>{shown.filter((x) => x.group === g).map(draw)}</details>)}
     {def.saveAs && <div className="field"><label htmlFor="saveAs">Call the result</label><input id="saveAs" value={f.saveAs ?? ''} placeholder={def.saveAs} onChange={(e) => set('saveAs', e.target.value.replace(/\W/g, ''))} /></div>}
-    {values.length > 0 && <section className="values"><h3>Values you can use here</h3><p className="quiet">Click in a field, then pick one.</p>{values.map((g) => <div key={g.id}><h4>{g.title}{g.name && <span> {g.name}</span>}</h4>{g.paths.map((p) => <button key={p} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(p)}>{p}</button>)}</div>)}</section>}
-    <div className="acts foot"><button onClick={onDuplicate}>Duplicate</button><button className="danger" onClick={onDelete}>Delete</button></div></div>;
+    <div className="acts foot"><button onClick={onDuplicate}>Duplicate</button><button className="danger" onClick={onDelete}>Delete</button></div></div></>;
 }

@@ -118,3 +118,17 @@ test('a missing permission is named, in the run, in Settings and to whoever runs
   } finally { fake.state.deny = null; fake.push('GUILD_ROLE_UPDATE', { guild_id: ID.guild, role: guild.roles[1] }); }
 });
 test('commands say when they are age-restricted or work in DMs', async () => { await bot.setFlow(flow([['a', 'start.command', { name: 'a', nsfw: true }], ['b', 'start.command', { name: 'b', dms: true }]], [])); if (bot.status !== 'on') await bot.start(); await until(() => bot.commandState?.live.length === 2); assert.deepEqual(bot.commandState.live, [{ name: '/a', adult: true, dms: false }, { name: '/b', adult: false, dms: true }]); });
+test('values from the library: who was picked, who was mentioned, saved data and the bot', async () => {
+  const lynch = [['c', 'start.command', { name: 'lynch', options: [{ name: 'who', type: 'user' }, { name: 'why', type: 'text' }] }], ['r', 'msg.reply', { content: '{{lynch.name}} {{lynch.mention}} {{lynch.who.mention}} {{options.who.mention}} {{lynch.why}} {{saved.member.votes | default:0}} {{saved.global.day}} {{saved.member.none}}. {{bot.name}}' }]];
+  await bot.setFlow(flow([...lynch, ['m', 'on.messageCreate', {}], ['l', 'logic.log', { text: 'first {{message.mentioned.name}}, or {{message.content | person}}' }], ['o', 'start.command', { name: 'other' }], ['p', 'msg.reply', { content: '[{{lynch.name}}]' }]], ['c>r', 'm>l', 'o>p'])); if (bot.status !== 'on') await bot.start();
+  bot.store.set('votes', 'member', `${ID.guild}:${ID.user}`, 3); bot.store.set('day', 'global', '-', 'Monday'); clear(); let calls = since();
+  const alex = { ...user, id: '930000000000000007', username: 'alex', global_name: 'Alex' }; const zed = { ...user, id: '910000000000000007', username: 'zed', global_name: 'Zed' };
+  fake.interact(2, { id: '1', name: 'lynch', type: 1, options: [{ name: 'who', type: 6, value: alex.id }, { name: 'why', type: 3, value: 'sus' }], resolved: { users: { [alex.id]: alex }, members: { [alex.id]: { ...member(alex), user: undefined } } } }); assert.equal((await ran()).status, 'ok', bot.runs[0].error);
+  const at = `<@${alex.id}>`; assert.equal(calls().find((c) => c.path.endsWith('/callback')).body.data.content, `Alex ${at} ${at} ${at} sus 3 Monday . osbot`);
+  clear(); fake.push('MESSAGE_CREATE', message({ id: '920000000000000009', content: `hey ${at} and <@${zed.id}>`, mentions: [zed, alex] })); await until(() => logs.includes(`first Alex, or ${at}`), 'the first mention');
+  clear(); calls = since(); fake.interact(2, { id: '1', name: 'other', type: 1 }); await ran(); assert.equal(calls().find((c) => c.path.endsWith('/callback')).body.data.content, '[]', 'one command never sees the values of another');
+});
+test('roles can get a random color', async () => {
+  await bot.setFlow(flow([['c', 'start.command', { name: 'r' }], ['a', 'role.create', { name: 'x', random: true, color: '#112233' }]], ['c>a'])); if (bot.status !== 'on') await bot.start(); const seen = new Set();
+  for (let i = 0; i < 6; i++) { clear(); const calls = since(); fake.interact(2, { id: '1', name: 'r', type: 1 }); await ran(); const n = calls().find((c) => c.method === 'POST' && c.path.endsWith('/roles')).body.colors.primary_color; assert.ok(n > 0 && n <= 0xffffff); seen.add(n); } assert.ok(seen.size > 3);
+});

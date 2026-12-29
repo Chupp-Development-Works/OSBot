@@ -1,5 +1,13 @@
 # Changes
 
+## 0.5.0
+
+- **Variables** opens a library next to the form. Search it, or pick a kind: command, people, messages, channels, results, saved data. Typing `{{` in a field opens it too.
+- A command's values are named after it. In `/lynch` you can use `{{lynch.name}}` and `{{lynch.mention}}` for whoever was picked, and only blocks after `/lynch` list them. `{{options...}}` still works.
+- **First person mentioned** in a message, as `{{message.mentioned.mention}}`. The `person` filter gets the first mention out of any text.
+- Saved data works in any field, such as `{{saved.member.xp}}`, without a **Get value** block. So do `{{bot.name}}` and `{{now}}`.
+- **Create role** and **Change role** can use a random color.
+
 ## 0.4.0
 
 - The invite link now asks for everything your blocks need. Before, polls, pins, events, voice status, the audit log and new emoji were refused by Discord. Settings lists what the bot is missing in each server: open the invite link again to add it.

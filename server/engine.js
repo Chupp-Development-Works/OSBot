@@ -2,7 +2,7 @@ import { MessageFlags } from 'discord.js';
 import { BLOCKS } from './blocks/index.js';
 import { render, show } from './template.js';
 import { BREAK, STOP } from './signals.js';
-import { DryStore, fileIn } from './store.js';
+import { DryStore, SCOPES, fileIn } from './store.js';
 import { download } from './net.js';
 import * as P from './public.js';
 import { explain } from './permissions.js';
@@ -44,6 +44,13 @@ export function matches(pattern, value) {
 
 const clip = (v) => { const s = JSON.stringify(v); return s === undefined ? null : s.length > 4000 ? `${s.slice(0, 4000)}… (cut)` : JSON.parse(s); };
 
+/** /lynch also gives {{lynch.option}}. When it asks for one person, {{lynch.name}} is that person's name. */
+function commandVars(start, vars) {
+  if (start.type !== 'start.command' || !vars.options || !start.data?.name) return {};
+  const people = (start.data.options ?? []).filter((o) => o.type === 'user' && o.name); const one = people.length === 1 ? vars.options[people[0].name] : null;
+  return { [String(start.data.name).trim().replace(/^\//, '').toLowerCase().replace(/\s+/g, '_')]: { ...one, ...vars.options } };
+}
+
 /** One journey through the wires. */
 export class Run {
   constructor(bot, { page, node, vars, interaction = null, source = null, dry = false }) {
@@ -53,7 +60,10 @@ export class Run {
     this.lock = Promise.resolve();
     this.record = { id: nextRun++, page: page.id, start: node.id, title: BLOCKS.get(node.type).title, name: node.data?.name ?? node.data?.id ?? '', at: Date.now(), status: 'running', dry, who: vars.user?.name ?? null, steps: [] };
   }
-  allVars() { return { ...this.vars, secret: this.bot.secrets }; }
+  allVars() { const me = this.client?.user; return { now: Math.floor(Date.now() / 1000), bot: P.user(me) ?? { name: this.bot.settings.name }, ...commandVars(this.start, this.vars), ...this.vars, secret: this.bot.secrets, saved: this.saved }; }
+  /** {{saved.member.xp}}: reads stored data only when a template asks for it. */
+  saved = new Proxy({}, { getOwnPropertyDescriptor: (_, scope) => (SCOPES.includes(scope) ? { configurable: true, enumerable: true, value: null } : undefined), get: (_, scope) => (SCOPES.includes(scope) ? new Proxy({}, { getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true, value: null }), get: (__, name) => (typeof name === 'string' ? this.savedValue(name, scope) : undefined) }) : undefined) });
+  savedValue(name, scope) { const { user, server, channel } = this.vars; const owner = { member: user?.id && server?.id && `${server.id}:${user.id}`, user: user?.id, server: server?.id, channel: channel?.id, global: '-' }[scope]; return owner ? this.store.get(name, scope, owner) : undefined; }
   mask(v) {
     let s = JSON.stringify(v); if (s === undefined) return null;
     for (const secret of Object.values(this.bot.secrets)) if (secret.length > 3) s = s.replaceAll(JSON.stringify(secret).slice(1, -1), '•••');

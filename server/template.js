@@ -33,6 +33,7 @@ const FILTERS = {
   first: (v) => (Array.isArray(v) ? v[0] : show(v)[0]),
   last: (v) => (Array.isArray(v) ? v.at(-1) : show(v).at(-1)),
   cut: (v, a) => show(v).slice(0, Number(a) || 100),
+  person: (v) => show(v).match(/<@!?(\d{15,21})>/)?.[0] ?? '',
   json: (v) => JSON.stringify(v),
   time: (v, a) => (v ? `<t:${Math.floor(Number(v))}:${a || 'f'}>` : ''),
   // Stops user text from pinging or formatting when it is echoed back.

@@ -212,9 +212,19 @@ Pages keep a big bot tidy. **+ Page** adds one. They all run together, and a **F
 
 ### Values
 
-Put a value into any field with double braces, such as `Hello {{user.mention}}`. Select a block to see every value it can use, then click one to add it.
+Put a value into any field with double braces, such as `Hello {{user.mention}}`. Select **Variables** above a field, or type `{{`, to open the library. It has everything the block can use. Search it, or pick a kind on the left, and select one to add it.
 
-![The settings of a block, with the values it can use below](docs/block.png)
+![The variables library, next to the settings of a block](docs/block.png)
+
+| You want | Use |
+| --- | --- |
+| Whoever ran the command | `{{user.mention}}` |
+| Who they picked in `/lynch`, with an option of the type **user** | `{{lynch.mention}}` or `{{lynch.name}}` |
+| Another option, called `reason` | `{{lynch.reason}}` |
+| The first person mentioned in a message | `{{message.mentioned.mention}}` |
+| Something you saved | `{{saved.member.xp}}`, or `user`, `server`, `channel` or `global` instead of `member` |
+
+A command's values are named after it, and only the blocks after that command can use them. In a command of two words, such as `/ticket close`, it's `{{ticket_close...}}`. If a command asks for more than one person, add the option's name: `{{duel.first.mention}}`. A command called the same as another value, such as `/user`, uses `{{options...}}`.
 
 Add a filter to change how a value looks:
 
@@ -227,7 +237,7 @@ Add a filter to change how a value looks:
 | `plain` | `{{message.content \| plain}}` | Takes the formatting out of what someone wrote |
 | `cut` | `{{message.content \| cut:50}}` | The first 50 characters |
 
-There are also `upper`, `lower`, `trim`, `length`, `join`, `first`, `last` and `json`.
+There are also `person` (the first mention in a text), `upper`, `lower`, `trim`, `length`, `join`, `first`, `last` and `json`.
 
 ### When something fails
 
