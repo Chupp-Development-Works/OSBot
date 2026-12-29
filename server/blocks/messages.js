@@ -3,7 +3,7 @@ import * as P from '../public.js';
 import { show } from '../template.js';
 
 const M = (type, title, category, fields, run, more = {}) => ({ type, kind: 'action', category, title, fields, run, discord: true, ...more });
-const chan = { key: 'channel', label: 'Channel', kind: 'channel', default: '{{channel.id}}', required: true };
+const chan = { key: 'channel', label: 'Channel', kind: 'channel', of: 'message', default: '{{channel.id}}', required: true };
 const msgId = { key: 'message', label: 'Message', kind: 'text', default: '{{message.id}}', required: true };
 const priv = { key: 'private', label: 'Only they can see it', kind: 'bool', default: false };
 
@@ -115,7 +115,7 @@ export default [
     if (!r) throw new Error('That message does not have this reaction');
     await (c.user ? r.users.remove((await ctx.user(c.user)).id) : r.remove());
   }),
-  M('msg.forward', 'Forward message', 'Messages', [chan, msgId, { key: 'to', label: 'To channel', kind: 'channel', required: true }], async (c, ctx) => ({ result: P.message(await (await ctx.message(c.channel, c.message)).forward(await ctx.channel(c.to))) }), { saveAs: 'sent' }),
+  M('msg.forward', 'Forward message', 'Messages', [chan, msgId, { key: 'to', label: 'To channel', kind: 'channel', of: 'message', required: true }], async (c, ctx) => ({ result: P.message(await (await ctx.message(c.channel, c.message)).forward(await ctx.channel(c.to))) }), { saveAs: 'sent' }),
   M('msg.publish', 'Publish announcement', 'Messages', [chan, msgId], async (c, ctx) => { await (await ctx.message(c.channel, c.message)).crosspost(); }),
   M('msg.typing', 'Show typing', 'Messages', [chan], async (c, ctx) => { await (await ctx.channel(c.channel)).sendTyping(); }),
   M('msg.webhook', 'Send as someone else', 'Messages', [chan, { key: 'name', label: 'Name', kind: 'text', required: true }, { key: 'avatar', label: 'Avatar address', kind: 'text' }, ...body], async (c, ctx) => {

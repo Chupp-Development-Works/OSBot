@@ -99,7 +99,7 @@ export default function App({ id: botId, me, onOut }) {
 
   const shownRun = runs.find((r) => r.id === (pickedRun ?? live)); const trace = useMemo(() => (page ? traceOf(shownRun, page) : null), [shownRun, page]);
   const issues = useMemo(() => { const m = new Map(); for (const i of issueList) if (!m.has(i.node) || i.level === 'error') m.set(i.node, i); return m; }, [issueList]);
-  const ctx = useMemo(() => ({ blocks, issues, trace, places }), [blocks, issues, trace, places]);
+  const reloadPlaces = useCallback(() => { get(`bots/${botId}/places`).then(setPlaces).catch(() => {}); }, [botId]); const ctx = useMemo(() => ({ blocks, issues, trace, places, reloadPlaces }), [blocks, issues, trace, places, reloadPlaces]);
   if (!pages || !bot || !page) return <p className="loading">Loading…{note && ` ${note.text}`}</p>;
   const picked = page.nodes.filter((n) => n.selected); const one = picked.length === 1 ? picked[0] : null;
 

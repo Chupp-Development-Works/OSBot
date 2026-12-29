@@ -41,6 +41,19 @@ export function valuesAt(page, nodeId, blocks) {
   return groups;
 }
 
+const THING = { channel: 'channel', thread: 'channel', new_channel: 'channel', changed: 'channel', voice: 'channel', role: 'role', user: 'user', member: 'user', target: 'user' };
+const HERE = { channel: 'Where it happened', thread: 'The thread it is about', role: 'The role it is about', user: 'Whoever did it', member: 'The member it is about', target: 'Whoever was picked' };
+/** Channels, roles or people that this flow already knows about at a block. */
+export function refsAt(page, nodeId, blocks, kind) {
+  const out = new Map(); const add = (path, title, hint) => { if (!out.has(path)) out.set(path, { value: `{{${path}}}`, title, hint }); };
+  for (const g of valuesAt(page, nodeId, blocks)) {
+    const n = page.nodes.find((x) => x.id === g.id); if (!n) continue; const def = blocks.get(n.data.block); const f = n.data.f; const from = `${def.title}${g.name ? ` ${g.name}` : ''}`;
+    if (def.saveAs) { const name = f.saveAs || def.saveAs; const is = { 'chan.get': 'channel', 'mem.get': 'user', 'role.get': 'role' }[def.type] ?? THING[def.saveAs]; if (is === kind) add(`${name}.id`, name.replace(/_/g, ' '), `From ${from}`); }
+    for (const x of def.gives ?? []) { if (x === 'options') for (const o of f.options ?? []) if (o.name && o.type === kind) add(`options.${o.name}.id`, o.name, `Picked in ${f.name ? `/${f.name}` : 'the command'}`); if (THING[x] === kind && !(x === 'member' && def.gives.includes('user'))) add(`${x}.id`, HERE[x], from); if (kind === 'user' && x === 'message' && !def.gives.includes('user')) add('message.author.id', 'Who wrote the message', from); }
+  }
+  return [...out.values()];
+}
+
 const ME = { id: '100000000000000001', name: 'Sam', username: 'sam', mention: '<@100000000000000001>', avatar: '', bot: false, roles: [] };
 export function sample(def, f) {
   const all = { user: ME, member: ME, target: { ...ME, name: 'Alex' }, channel: { id: '100000000000000002', name: 'general', mention: '<#100000000000000002>' }, thread: { id: '100000000000000003', name: 'a thread' }, server: { id: '100000000000000004', name: 'My server', members: 42 }, message: { id: '100000000000000005', content: 'hello there', author: ME, files: [], mentions: [] }, role: { id: '100000000000000006', name: 'Member' }, values: ['first'], extra: f.id?.endsWith('*') ? 'example' : '', typed: 'he', emoji: { name: '👍', mention: '👍' }, count: 1, fields: { about: 'My example answer' }, input: 'example', locale: 'en-US', now: Math.floor(Date.now() / 1000), action: 'joined' };

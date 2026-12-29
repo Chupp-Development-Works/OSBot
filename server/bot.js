@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { Client, GatewayIntentBits, Partials } from 'discord.js';
+import { ChannelFlags, Client, GatewayIntentBits, Partials } from 'discord.js';
 import { BLOCKS } from './blocks/index.js';
 import { PRIVILEGED } from './blocks/events.js';
 import { cronMatches } from './blocks/starts.js';
@@ -197,10 +197,15 @@ export class Bot {
     if (def?.kind !== 'trigger') throw Object.assign(new Error('Pick a start block to test. Save first if it is new.'), { status: 400 });
     const r = this.launch({ page, node, def }, vars, { dry: true }); return r?.record.id;
   }
+  /** What the pickers list. Discord hides the names of channels the bot can't view, so those are only counted. */
   places() {
-    return [...(this.client?.guilds.cache.values() ?? [])].map((g) => ({ id: g.id, name: g.name,
-      channels: [...g.channels.cache.values()].filter((c) => !c.isThread()).sort((a, b) => a.rawPosition - b.rawPosition).map((c) => ({ id: c.id, name: c.name, type: P.channel(c).type })),
-      roles: [...g.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.rawPosition - a.rawPosition).map((r) => ({ id: r.id, name: r.name })) }));
+    const seen = (c) => !c.flags?.has(ChannelFlags.ChannelObfuscated) && c.viewable !== false; const by = (x, y) => x.rawPosition - y.rawPosition || (BigInt(x.id) < BigInt(y.id) ? -1 : 1);
+    return [...(this.client?.guilds.cache.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((g) => {
+      const all = [...g.channels.cache.values()]; const open = all.filter(seen); const ids = new Set(open.map((c) => c.id));
+      return { id: g.id, name: g.name, icon: g.iconURL({ size: 64 }), hidden: all.filter((c) => !c.isThread()).length - open.filter((c) => !c.isThread()).length,
+        channels: open.sort(by).map((c) => ({ id: c.id, name: c.name, type: P.channel(c).type, in: c.isThread() ? c.parentId : ids.has(c.parentId) ? c.parentId : null })),
+        roles: [...g.roles.cache.values()].filter((r) => r.id !== g.id).sort((a, b) => b.rawPosition - a.rawPosition).map((r) => ({ id: r.id, name: r.name, color: r.hexColor === '#000000' ? null : r.hexColor })) };
+    });
   }
   /** Names for the IDs in the data panel. */
   async label(scope, owner) {

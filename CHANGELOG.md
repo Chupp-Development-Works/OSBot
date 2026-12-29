@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.2
+
+- Pick channels, roles and people by name, grouped by server and category. Each block only lists what fits it.
+- Channels that the bot can't see are left out.
+
 ## 0.2.1
 
 - Naming a page, deleting things and leaving with unsaved changes are now asked in OSBot itself, not in pop-ups from your browser.

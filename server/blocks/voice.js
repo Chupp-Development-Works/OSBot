@@ -3,7 +3,7 @@ import { show } from '../template.js';
 
 const V = (type, title, fields, run, more = {}) => ({ type, kind: 'action', category: 'Voice', title, fields, run, discord: true, intents: ['GuildVoiceStates'], ...more });
 const who = { key: 'user', label: 'Member', kind: 'user', default: '{{user.id}}', required: true };
-const vc = { key: 'channel', label: 'Voice channel', kind: 'channel', help: 'Empty means the one they are in.' };
+const vc = { key: 'channel', label: 'Voice channel', kind: 'channel', of: 'voice', none: 'The one they are in' };
 const theirs = async (c, x) => {
   if (c.channel) return x.channel(c.channel);
   const m = await x.member(x.vars.user?.id); if (!m.voice.channel) throw new Error('They are not in a voice channel'); return m.voice.channel;
@@ -32,8 +32,8 @@ export default [
   V('voice.remove', 'Remove from queue', [{ key: 'position', label: 'Position', kind: 'number', default: 1, required: true }], async (c, x) => ({ result: (await S(x)).remove(c.position) }), { saveAs: 'track' }),
   V('voice.queue', 'Get queue', [], async (c, x) => queued(await S(x)), { saveAs: 'queue', help: '{{queue.now.title}}, {{queue.position}}, {{queue.text}}, {{queue.tracks}}.' }),
   V('voice.where', 'Find member in voice', [who], async (c, x) => { const ch = (await x.member(c.user)).voice.channel; return ch ? { port: 'found', result: { ...P.channel(ch), members: P.list(ch.members, P.member) } } : { port: 'not in voice' }; }, { ports: ['found', 'not in voice'], dryPort: 'found', saveAs: 'voice' }),
-  V('voice.members', 'Get people in voice', [{ ...vc, required: true, help: undefined }], async (c, x) => ({ result: P.list((await x.channel(c.channel)).members, P.member) }), { saveAs: 'members' }),
-  V('voice.move', 'Move member', [who, { ...vc, label: 'To voice channel', required: true, help: undefined }], async (c, x) => { await (await inVoice(c, x)).setChannel(await x.channel(c.channel)); }),
+  V('voice.members', 'Get people in voice', [{ ...vc, required: true, none: undefined }], async (c, x) => ({ result: P.list((await x.channel(c.channel)).members, P.member) }), { saveAs: 'members' }),
+  V('voice.move', 'Move member', [who, { ...vc, label: 'To voice channel', required: true, none: undefined }], async (c, x) => { await (await inVoice(c, x)).setChannel(await x.channel(c.channel)); }),
   V('voice.kick', 'Disconnect member', [who], async (c, x) => { await (await inVoice(c, x)).disconnect(); }),
   V('voice.mute', 'Mute member', [who, { key: 'on', label: 'Muted', kind: 'bool', default: true }], async (c, x) => { await (await inVoice(c, x)).setMute(!!c.on); }),
   V('voice.deafen', 'Deafen member', [who, { key: 'on', label: 'Deafened', kind: 'bool', default: true }], async (c, x) => { await (await inVoice(c, x)).setDeaf(!!c.on); }),
@@ -44,7 +44,7 @@ export default [
     await ch.sendSoundboardSound(s);
   }),
   V('voice.sounds', 'Get soundboard sounds', [], async (c, x) => ({ result: P.list(await (await x.guild()).soundboardSounds.fetch(), P.sound) }), { saveAs: 'sounds' }),
-  V('stage.start', 'Start stage', [{ ...vc, label: 'Stage channel', required: true, help: undefined }, { key: 'topic', label: 'Topic', kind: 'text', required: true }], async (c, x) => ({ result: P.stage(await (await x.guild()).stageInstances.create(await x.channel(c.channel), { topic: show(c.topic) })) }), { saveAs: 'stage' }),
-  V('stage.end', 'End stage', [{ ...vc, label: 'Stage channel', required: true, help: undefined }], async (c, x) => { await (await x.guild()).stageInstances.delete(await x.channel(c.channel)); }),
+  V('stage.start', 'Start stage', [{ ...vc, of: 'stage', label: 'Stage channel', required: true, none: undefined }, { key: 'topic', label: 'Topic', kind: 'text', required: true }], async (c, x) => ({ result: P.stage(await (await x.guild()).stageInstances.create(await x.channel(c.channel), { topic: show(c.topic) })) }), { saveAs: 'stage' }),
+  V('stage.end', 'End stage', [{ ...vc, of: 'stage', label: 'Stage channel', required: true, none: undefined }], async (c, x) => { await (await x.guild()).stageInstances.delete(await x.channel(c.channel)); }),
   V('stage.speaker', 'Make stage speaker', [who, { key: 'on', label: 'Can speak', kind: 'bool', default: true }], async (c, x) => { await (await inVoice(c, x)).setSuppressed(!c.on); }),
 ];

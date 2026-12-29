@@ -128,7 +128,7 @@ export default EVENTS.map(([event, title, category, intents, gives, map]) => ({
       { key: 'text', label: 'Text', kind: 'text', show: { match: ['contains', 'starts with', 'is exactly'] } }] : []),
     ...(event === 'voiceStateUpdate' ? [{ key: 'action', label: 'Only when someone', kind: 'select', options: ['does anything', 'joined', 'left', 'moved'], default: 'does anything' }] : []),
     ...(/Reaction(Add|Remove)$/.test(event) ? [{ key: 'emoji', label: 'Only this emoji', kind: 'text', help: 'Name or the emoji itself. Empty means any.' }, { key: 'message', label: 'Only this message ID', kind: 'text' }] : []),
-    ...(gives.includes('channel') ? [{ key: 'channel', label: 'Only in channel', kind: 'channel', help: 'Empty means everywhere.' }] : []),
+    ...(gives.includes('channel') ? [{ key: 'channel', label: 'Only in channel', kind: 'channel', none: 'Everywhere', help: 'A category counts for every channel in it.' }] : []),
     ...(gives.includes('user') ? [{ key: 'bots', label: 'Also react to bots', kind: 'bool', default: false }] : []),
   ],
   accepts(cfg, vars, me) {

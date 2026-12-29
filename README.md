@@ -202,6 +202,8 @@ A block with several ways out, such as **If**, has a wire for each. If two wires
 
 On a Mac, use Cmd. On a phone, use **Add block** and **Edit block** at the bottom.
 
+Channels and roles are listed by name while the bot is online. **From this flow** at the top has the ones your flow already knows, such as where a command was used or a channel it just made. Channels that the bot can't see in Discord aren't in the list.
+
 Pages keep a big bot tidy. **+ Page** adds one. They all run together, and a **Function** on one page can be run from any other.
 
 ### Values
@@ -333,6 +335,7 @@ Your bots, password and settings stay the same. OSBot looks for new versions onc
 | Commands don't appear | Restart Discord. Then check **Log** under **Runs**, and that the **Test server ID** is the right server or empty. |
 | "Its commands are on hold" | This bot has commands from another program. Use a new bot, or replace them in **Settings**. |
 | "Something went wrong." in Discord | Open **Runs** and select the run in red. |
+| A channel isn't in the list | The bot can't see it. In Discord, give the bot's role **View Channel** there. |
 | The bot can't give a role | In your server's settings, drag the bot's own role above that role. |
 | A form doesn't open | It has to be the first answer, within 2 seconds. Move slow blocks after the form. |
 | A button does nothing | Its ID has to be the same as in **Button clicked**. **Log** under **Runs** shows the ID that nothing handles. |

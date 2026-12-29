@@ -17,7 +17,7 @@ export function Copy({ text, label = 'Copy' }) {
 }
 /** A menu that closes when you click elsewhere, scroll or press Escape. It is placed against the
  *  window, so a dialog or panel that scrolls cannot cut it off. */
-export function Menu({ label, className = '', summary, children }) {
+export function Menu({ label, className = '', summary, children, onOpen }) {
   const ref = useRef(null); const box = useRef(null);
   useEffect(() => {
     const shut = (focus) => { if (!ref.current?.open) return false; ref.current.open = false; if (focus) ref.current.firstChild.focus(); return true; };
@@ -34,7 +34,7 @@ export function Menu({ label, className = '', summary, children }) {
     m.style.left = `${Math.max(8, Math.min(b.left + width > innerWidth - 8 ? b.right - width : b.left, innerWidth - width - 8))}px`;
     m.style.top = `${height > below && b.top > below ? Math.max(8, b.top - height - 6) : b.bottom + 6}px`;
   };
-  return <details ref={ref} className={`menu ${className}`} onToggle={place} onClick={(e) => { if (e.target.closest('.items button, .items a')) ref.current.open = false; }}><summary aria-label={label}>{summary}</summary><div className="items" ref={box}>{children}</div></details>;
+  return <details ref={ref} className={`menu ${className}`} onToggle={() => { place(); onOpen?.(ref.current.open); }} onClick={(e) => { if (e.target.closest('.items button, .items a')) ref.current.open = false; }}><summary aria-label={label}>{summary}</summary><div className="items" ref={box}>{children}</div></details>;
 }
 const Down = () => <svg className="down" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.500 8l4.500 4.500L14.500 8" /></svg>;
 const Tick = () => <svg className="tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.500 10.500l3.500 3.500 7.500-8" /></svg>;
