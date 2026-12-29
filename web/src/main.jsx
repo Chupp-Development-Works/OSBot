@@ -36,7 +36,7 @@ function Root() {
   useEffect(() => { check(); const f = () => { const to = location.pathname; if (nav.check && !stays(to) && to !== here.current && !nav.check(() => go(to, true))) return history.pushState(null, '', here.current); here.current = to; setPath(to); }; addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, [check]);
   if (down) return <Frame><h1>OSBot is not answering</h1><p>Check that it is running, then try again.</p><button className="go" onClick={check}>Try again</button></Frame>;
   if (!me) return null; const token = path.match(/^\/invite\/([0-9a-f]{64})$/)?.[1]; if (token) return <Invite token={token} onIn={check} />;
-  if (!me.person) return <Login me={me} onIn={check} />; const [, id, view] = path.match(/^\/bots\/([a-z0-9-]+)(?:\/(data|runs|settings))?\/?$/) ?? [];
-  return id ? <ReactFlowProvider key={id}><App id={id} view={view ?? 'flow'} me={me} onOut={check} /></ReactFlowProvider> : <Home me={me} onOut={check} />;
+  if (!me.person) return <Login me={me} onIn={check} />; const [, id, view, slug] = path.match(/^\/bots\/([a-z0-9-]+)(?:\/(?:(data|runs|settings)|flow(?:\/([^/]+))?))?\/?$/) ?? [];
+  return id ? <ReactFlowProvider key={id}><App id={id} view={view ?? 'flow'} slug={slug} me={me} onOut={check} /></ReactFlowProvider> : <Home me={me} onOut={check} />;
 }
 createRoot(document.getElementById('root')).render(<Root />);

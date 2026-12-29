@@ -71,3 +71,5 @@ export const go = (to, force) => {
   if (!stays(to)) { if (!force && nav.check && !nav.check(() => go(to, true))) return; nav.check = null; nav.base = null; }
   history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate'));
 };
+/** Corrects the address without a step in the history. */
+export const swap = (to) => { history.replaceState(null, '', to); dispatchEvent(new PopStateEvent('popstate')); };

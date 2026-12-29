@@ -102,7 +102,7 @@ It makes a password, prints the address to open, and starts by itself with the s
 2. **Keep commands in one server while you build.** Enter its ID as the **Test server ID** in **Settings**. To copy an ID, turn on **Developer Mode** in Discord's advanced settings, then right-click the server.
 3. **Change something.** On the **Basics** page, select the **Reply** block next to `/ping`, change the message, and press **Save**. Run `/ping` again.
 4. **Set up tickets.** Run `/ticket panel` in the channel where you want the button.
-5. **Remove what you don't need.** Select the name of the page you're on to rename or delete it.
+5. **Remove what you don't need.** Open the arrow on the page's tab to delete it.
 
 ## Your bots
 
@@ -208,7 +208,7 @@ On a Mac, use Cmd. On a phone, tap **Blocks** to add one, and tap a block to fil
 
 Channels and roles are listed by name while the bot is online. **From this flow** at the top has the ones your flow already knows, such as where a command was used or a channel it just made. Channels that the bot can't see in Discord aren't in the list.
 
-Pages keep a big bot tidy. **+ Page** adds one. They all run together, and a **Function** on one page can be run from any other.
+Pages keep a big bot tidy. The **+** after the tabs adds one. Drag a tab to move it, double-click it to rename it, and open its arrow to duplicate, link to or delete it. Each page has its own address, so you can bookmark it or send it to someone who may work on the bot. They all run together, and a **Function** on one page can be run from any other.
 
 ### Values
 

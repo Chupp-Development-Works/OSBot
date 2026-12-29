@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.0
+
+- Every page has an address of its own, such as `/bots/main/flow/tickets`. Refresh, Back and links go to the right one.
+- New page tabs: drag them into order, double-click to rename, and duplicate, link to, move or delete a page from the arrow. A dot marks a page with unsaved changes, and a red mark one with a block that needs fixing.
+
 ## 0.6.1
 
 - **If role exists**: checks for a role by name, which can hold variables, and leaves by true or false.
