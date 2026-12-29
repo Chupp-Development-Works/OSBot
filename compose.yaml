@@ -20,3 +20,6 @@ services:
       CF_ACCESS_TEAM: "${CF_ACCESS_TEAM:-}"
       CF_ACCESS_AUD: "${CF_ACCESS_AUD:-}"
       TZ: "${TZ:-}"
+      OSBOT_DOCKER: "1"
+      # Where install/docker.sh is, so that OSBot can show the right command for an update.
+      OSBOT_FOLDER: "${OSBOT_FOLDER:-}"

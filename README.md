@@ -4,7 +4,7 @@
 
 A Discord bot builder that you run yourself. You draw your bot as blocks joined by wires, press **Save**, and the running bot changes right away. There's no code to write.
 
-It's one program: the editor, the bot, its data and its token all stay on your own machine. You can open the editor from anywhere by putting it behind your own Cloudflare login.
+It's one program: the editor, the bot, its data and its token all stay on your own machine. You can make as many bots as you like, and choose who may work on them.
 
 ![The editor, with a ticket flow and the wires of a test run lit up](docs/editor.png)
 
@@ -12,7 +12,8 @@ It's one program: the editor, the bot, its data and its token all stay on your o
 
 - [What it does](#what-it-does)
 - [Install](#install): [on your computer](#on-your-computer), [on a server](#on-a-server), [make the bot in Discord](#make-the-bot-in-discord), [first steps](#first-steps)
-- [Open it from anywhere](#open-it-from-anywhere)
+- [Your bots](#your-bots)
+- [Sign-in](#sign-in): [people](#people), [Cloudflare](#cloudflare), [Google](#google), [Discord](#discord), [locked out](#locked-out)
 - [Start and stop OSBot](#start-and-stop-osbot)
 - [Build a flow](#build-a-flow): [values](#values), [when something fails](#when-something-fails), [test it](#test-it)
 - [Blocks](#blocks)
@@ -37,7 +38,8 @@ It's one program: the editor, the bot, its data and its token all stay on your o
 - Lights up the wires that a run went through, and shows what went in and out of every block
 - Tests a flow without sending anything to Discord
 - Answers Discord in time by itself when a flow is slow
-- Runs several bots side by side, each in its own folder
+- Shows all your bots on one page, to start, stop, copy and delete
+- Lets people sign in with Cloudflare, Google, Discord or a password, and you choose who
 - Comes with working examples: XP with a leaderboard, tickets, dice and a voice player
 
 ## Install
@@ -90,7 +92,7 @@ It makes a password, prints the address to open, and starts by itself with the s
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and select **New Application**. Make a new one for OSBot, even if you have a bot already. Discord keeps one list of commands for each bot, so two programs can't share one.
 2. Open **Bot**, select **Reset Token**, and copy the token. Anyone who has it can control your bot, so don't share it.
 3. On the same page, turn on **Message Content Intent**. The XP example needs it.
-4. In OSBot, open **Settings**, paste the token, and select **Save settings**.
+4. In OSBot, open your bot, then **Settings**. Paste the token, and select **Save settings**.
 5. Select **Start bot**. It says **Online** when it's connected.
 6. Open **Settings** again and select the **Invite** link to add the bot to your server.
 
@@ -102,39 +104,70 @@ It makes a password, prints the address to open, and starts by itself with the s
 4. **Set up tickets.** Run `/ticket panel` in the channel where you want the button.
 5. **Remove what you don't need.** Select the page's name to rename it. Leave the name empty to delete the page.
 
-## Open it from anywhere
+## Your bots
 
-OSBot can be on the internet behind your own Cloudflare login, without opening a port on your router. Whoever gets into the editor controls your bots, so don't put it online without this.
+The first page shows all your bots, with a small picture of their blocks and whether they're online. Select one to open it. The OSBot logo brings you back.
 
-You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) with a domain on it, and a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) in your home network. These steps use `bots.example.com`, so put your own address in its place.
+![The page with all your bots](docs/bots.png)
 
-**1. Make the login first**
+- **New bot** starts with the examples or an empty page. Each one needs [its own bot in Discord](#make-the-bot-in-discord), with its own token.
+- **Start** and **Stop** work right on the card.
+- Under the three dots, **Make a copy** takes the flows and files along. The token, secrets and saved data stay behind.
+- **Delete** moves a bot to **Deleted** at the bottom of the page. You can put it back from there, or delete it for good.
 
-1. In the Cloudflare dashboard, open **Zero Trust**. Go to **Access controls**, then **Applications**, and create a new **Self-hosted** application.
-2. Add the public hostname `bots.example.com`. Leave the path empty, so that it covers everything.
-3. Add an **Allow** policy that includes only your own email address, and save.
-4. Open the application again and copy its **Application Audience (AUD) Tag**.
+## Sign-in
 
-**2. Tell OSBot**
+Your account is at the top right, and its picture shows how you signed in. Select it, then **Sign-in settings**. Each way to sign in has its own switch, and you can use several at once. OSBot won't let you switch off the one you're signed in with until you've signed in another way, so you can't lock yourself out.
 
-5. In the `OSBot` folder on your server, open `.env` and add these two lines:
+![Sign-in settings, with switches for Cloudflare, Google, Discord and a password](docs/sign-in.png)
 
-   ```sh
-   CF_ACCESS_TEAM=your-team
-   CF_ACCESS_AUD=the-tag-you-copied
-   ```
+Whoever gets in controls your bots, so don't put OSBot on the internet with only a password. Put [Cloudflare](#cloudflare) in front of it.
 
-   The team is the part before `.cloudflareaccess.com` in your Zero Trust settings.
-6. Run `bash install/docker.sh` again.
+### People
 
-**3. Add it to your tunnel**
+Select your account, then **People**. Add someone's email address, and send them the link you get. They choose a password there, or continue with Google or Discord if you've set those up. OSBot doesn't send emails, so that part is yours.
 
-7. In your tunnel's settings, add a public hostname: `bots.example.com`, with the service `http://SERVER-IP:3100`.
-8. Open `https://bots.example.com`. Cloudflare asks you to sign in, and then the editor opens.
+- A link works once, for a week. For a new one, or when someone forgot their password, select **Invite link** or **Reset password** next to their name.
+- **Edit bots** lets someone change, start and stop all bots. **Manage everything** also lets them add people, change how people sign in, and delete bots for good.
+- **Remove** signs them out right away.
 
-From then on there's no password. OSBot checks the pass that Cloudflare adds to every request, so opening `http://SERVER-IP:3100` directly no longer lets anyone in. To go back to the password, remove the two lines and run the installer again.
+The main password is the one from the installation or **Sign-in settings**. It works without an email address and can do everything, so keep it to yourself.
 
-The bot itself doesn't use the tunnel. It connects to Discord from your server, also when Cloudflare is down.
+Everyone that Cloudflare Access lets in can manage everything, unless they're on this list. Then what you chose here counts. If your address is behind Access, people you invite have to be in your policy there as well.
+
+### Cloudflare
+
+This puts OSBot on the internet behind your own Cloudflare login, without opening a port on your router. You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) with a domain on it, and a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) in your home network. These steps use `bots.example.com`, so put your own address in its place.
+
+1. In the Cloudflare dashboard, open **Zero Trust**. Go to **Access controls**, then **Applications**, and create a new **Self-hosted** application for `bots.example.com`. Leave the path empty, so that it covers everything.
+2. Add an **Allow** policy that includes only your own email address, and save.
+3. In your tunnel's settings, add a public hostname: `bots.example.com`, with the service `http://SERVER-IP:3100`.
+4. Open `https://bots.example.com`. Sign in to Cloudflare, and then with your OSBot password once more.
+5. In **Sign-in settings**, OSBot says that it found Cloudflare Access. Select **Use it**, then **Save**.
+6. Switch **Password** off if you don't want it any more, and save again.
+
+OSBot checks Cloudflare's signature on every request, so someone on your network who goes around Cloudflare still can't get in.
+
+The bots don't use the tunnel. They connect to Discord from your server, also when Cloudflare is down.
+
+### Google
+
+1. Open OSBot at an address that starts with `https://`. Google doesn't accept others.
+2. In [Google Cloud](https://console.cloud.google.com/apis/credentials), create an OAuth client ID of the type **Web application**. Add the redirect URI that **Sign-in settings** shows.
+3. Copy the client ID and client secret to OSBot. Only the [people](#people) you've added can sign in, so add yourself too.
+
+### Discord
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), open an application. Under **OAuth2**, add the redirect that **Sign-in settings** shows.
+2. Copy the client ID and client secret to OSBot. Only the [people](#people) you've added can sign in. Use the address of their Discord account, which has to be verified.
+
+### No sign-in
+
+**Nobody has to sign in** switches it all off. Anyone who can open the address can then change your bots, so only use it where something else keeps people out.
+
+### Locked out
+
+Delete `data/sign-in.json` and start OSBot again. On a server, the password in `.env` works again then. On your computer, the terminal shows a new one. That also empties the list of people.
 
 ## Start and stop OSBot
 
@@ -146,7 +179,7 @@ On a server, run these in the `OSBot` folder:
 | Stop it until you start it again | `docker compose stop` |
 | Start it again | `docker compose start` |
 | See what went wrong | `docker compose logs` |
-| See your password | `grep OSBOT_PASSWORD .env` |
+| See the password it started with | `grep OSBOT_PASSWORD .env` |
 
 After a restart, only bots with **Start this bot when OSBot starts** turned on connect by themselves. It's in **Settings**.
 
@@ -269,7 +302,7 @@ Stop OSBot, then copy the `data` folder. Every bot is a folder in `data/bots`:
 | `settings.json` | Name, test server, and whether it starts by itself |
 | `secrets.json` | The bot's token and your secrets. Keep it private. |
 
-To delete a bot, stop OSBot and delete its folder.
+Deleted bots are in `data/deleted`. How people sign in is in `data/sign-in.json`, so keep that private too.
 
 ## Update OSBot
 
@@ -289,7 +322,7 @@ npm run build
 npm start
 ```
 
-Your bots, password and settings stay the same.
+Your bots, password and settings stay the same. OSBot looks for new versions once a day. To ask right away, select your account, then **Check for updates**.
 
 ## Troubleshooting
 
@@ -298,16 +331,17 @@ Your bots, password and settings stay the same.
 | It asks you to turn on an intent | Your blocks listen to something Discord protects. In the Developer Portal, open **Bot**, turn on the ones it names, and start the bot again. |
 | "Discord did not accept the token" | Select **Reset Token** in the Developer Portal and paste the new one in **Settings**. |
 | Commands don't appear | Restart Discord. Then check **Log** under **Runs**, and that the **Test server ID** is the right server or empty. |
-| "Commands are on hold" | This bot has commands from another program. Use a new bot, or replace them in **Settings**. |
+| "Its commands are on hold" | This bot has commands from another program. Use a new bot, or replace them in **Settings**. |
 | "Something went wrong." in Discord | Open **Runs** and select the run in red. |
 | The bot can't give a role | In your server's settings, drag the bot's own role above that role. |
 | A form doesn't open | It has to be the first answer, within 2 seconds. Move slow blocks after the form. |
 | A button does nothing | Its ID has to be the same as in **Button clicked**. **Log** under **Runs** shows the ID that nothing handles. |
 | "ffmpeg is not installed" | [Install it](#on-your-computer), then start OSBot again. |
 | "is on the local network" | Links are kept away from your home network. For a **Web request** that you do want to send there, turn on **Allow home network**. |
-| "Sign in through Cloudflare" on your own network | That's how [Cloudflare login](#open-it-from-anywhere) works. Use the address you gave it. |
-| Cloudflare lets you in, but OSBot doesn't | Compare `CF_ACCESS_TEAM` and `CF_ACCESS_AUD` in `.env` with the application in Zero Trust. |
-| You lost the password on your computer | Stop OSBot, delete `data/auth.json`, and start it. You get a new password, and your bots stay. |
+| "This address isn't behind Cloudflare Access" | Only [Cloudflare](#cloudflare) is switched on. Open OSBot at the address you set up there. |
+| Cloudflare lets you in, but OSBot asks for a sign-in | Sign in with your password, open **Sign-in settings**, and select **Use it**. |
+| "uses this token already" | Two bots here can't share a token. Make another application in the Developer Portal. |
+| You lost the password | See [Locked out](#locked-out). |
 
 ## Work on it locally
 
@@ -339,4 +373,4 @@ The tests run the real discord.js against a stand-in for Discord. They fail if a
 
 OSBot doesn't have a license yet.
 
-The logo's lettering is Hanken Grotesk, and the editor uses Atkinson Hyperlegible Next, under the [SIL Open Font License](web/public/fonts/LICENSE.txt).
+The logo's lettering is Hanken Grotesk, and the editor uses Atkinson Hyperlegible Next, under the [SIL Open Font License](web/public/fonts/LICENSE.txt). The logos of Cloudflare, Google and Discord belong to them, and OSBot isn't affiliated with or endorsed by them.

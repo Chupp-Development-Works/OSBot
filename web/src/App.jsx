@@ -6,7 +6,8 @@ import Palette from './Palette.jsx';
 import Inspector from './Inspector.jsx';
 import { DataPanel, RunsPanel, Settings } from './Panels.jsx';
 import { api, get, toCanvas, toFlow, uid } from './api.js';
-import { Mark } from './main.jsx';
+import { Mark, go } from './ui.jsx';
+import Account from './Account.jsx';
 
 const nodeTypes = { block: Block }; const edgeTypes = { wire: Wire };
 const typing = (e) => e.target.closest?.('input, textarea, select, dialog, [contenteditable]');
@@ -19,11 +20,11 @@ function traceOf(run, page) {
   return { nodes, edges: new Set(page.edges.filter((e) => nodes.has(e.target) && (ports.has(`${e.source}>${e.sourceHandle}`) || (e.sourceHandle === 'each' && nodes.has(e.source)))).map((e) => e.id)) };
 }
 
-export default function App({ mode, onOut }) {
-  const [cat, setCat] = useState(null); const [bots, setBots] = useState([]); const [botId, setBotId] = useState(null); const [detail, setDetailRaw] = useState(null);
+export default function App({ id: botId, me, onOut }) {
+  const [cat, setCat] = useState(null); const [bots, setBots] = useState([]); const [detail, setDetailRaw] = useState(null);
   const [pages, setPages] = useState(null); const [pageId, setPageId] = useState(null); const [rev, setRev] = useState(0); const [saved, setSaved] = useState(null); const [issueList, setIssues] = useState([]);
   const [runs, setRuns] = useState([]); const [logs, setLogs] = useState([]); const [pickedRun, setPickedRun] = useState(null); const [live, setLive] = useState(null); const [places, setPlaces] = useState([]); const [change, setChange] = useState(null);
-  const [tab, setTab] = useState('block'); const [settings, setSettings] = useState(false); const [quick, setQuick] = useState(null); const [note, setNote] = useState(null); const [stale, setStale] = useState(false); const [drawer, setDrawer] = useState(null); const [offline, setOffline] = useState(false);
+  const [tab, setTab] = useState('block'); const [settings, setSettings] = useState(location.hash === '#settings'); const [quick, setQuick] = useState(null); const [note, setNote] = useState(null); const [stale, setStale] = useState(false); const [drawer, setDrawer] = useState(null); const [offline, setOffline] = useState(false);
   const flow = useReactFlow(); const past = useRef([]); const future = useRef([]); const stamp = useRef({}); const clip = useRef(null); const wrap = useRef(null); const now = useRef({}); const liveTimer = useRef(0);
   const blocks = useMemo(() => new Map((cat?.blocks ?? []).map((b) => [b.type, b])), [cat]);
   const page = pages?.find((p) => p.id === pageId) ?? pages?.[0]; const bot = bots.find((b) => b.id === botId); const body = useMemo(() => pages && JSON.stringify(toFlow(pages)), [pages]); const dirty = body !== saved;
@@ -34,16 +35,16 @@ export default function App({ mode, onOut }) {
   // ---- loading
   const open = useCallback(async (id) => {
     const d = await get(`bots/${id}`); const p = toCanvas(d.flow); past.current = []; future.current = [];
-    setBotId(id); setDetailRaw(d); setPages(p); setPageId((was) => (p.some((x) => x.id === was) ? was : p[0].id)); setRev(d.rev); setSaved(JSON.stringify(toFlow(p))); setIssues(d.issues); setStale(false); setPickedRun(null); setLive(null); setLogs([]);
-    get(`bots/${id}/runs`).then(setRuns); get(`bots/${id}/places`).then(setPlaces); try { localStorage.osbot = id; } catch { /* private mode */ }
+    setDetailRaw(d); document.title = `${d.name} - OSBot`; setPages(p); setPageId((was) => (p.some((x) => x.id === was) ? was : p[0].id)); setRev(d.rev); setSaved(JSON.stringify(toFlow(p))); setIssues(d.issues); setStale(false); setPickedRun(null); setLive(null); setLogs([]);
+    get(`bots/${id}/runs`).then(setRuns); get(`bots/${id}/places`).then(setPlaces);
   }, []);
-  useEffect(() => { (async () => { try { const [c, b] = await Promise.all([get('blocks'), get('bots')]); setCat(c); setBots(b); let last; try { last = localStorage.osbot; } catch { /* private mode */ } await open(b.some((x) => x.id === last) ? last : b[0].id); } catch (e) { if (e.status === 401) onOut(); else say(e.message, 'bad'); } })(); }, [open, onOut, say]);
+  useEffect(() => { (async () => { try { const [c, b] = await Promise.all([get('blocks'), get('bots')]); setCat(c); setBots(b.bots); await open(botId); if (location.hash) history.replaceState(null, '', location.pathname); } catch (e) { if (e.status === 401) onOut(); else if (e.status === 404) go('/'); else say(e.message, 'bad'); } })(); }, [botId, open, onOut, say]);
   useEffect(() => { // live feed
     const es = new EventSource('/api/events'); let dropped = false;
     es.onerror = () => { dropped = true; setOffline(true); if (es.readyState === 2) onOut(); };
-    es.onopen = () => { setOffline(false); if (dropped && now.current.botId) { dropped = false; get(`bots/${now.current.botId}/runs`).then(setRuns).catch(() => {}); get('bots').then(setBots).catch(() => {}); } };
+    es.onopen = () => { setOffline(false); if (dropped && now.current.botId) { dropped = false; get(`bots/${now.current.botId}/runs`).then(setRuns).catch(() => {}); get('bots').then((x) => setBots(x.bots)).catch(() => {}); } };
     es.onmessage = (m) => {
-      const { type, bot: from, data } = JSON.parse(m.data); if (type === 'status') { putBot(data); if (from === now.current.botId && data.status === 'on') get(`bots/${from}/places`).then(setPlaces).catch(() => {}); return; }
+      const { type, bot: from, data } = JSON.parse(m.data); if (type === 'bots') { get('bots').then((x) => { setBots(x.bots); if (!x.bots.some((b) => b.id === now.current.botId)) go('/'); }).catch(() => {}); return; } if (type === 'status') { putBot(data); if (from === now.current.botId && data.status === 'on') get(`bots/${from}/places`).then(setPlaces).catch(() => {}); return; }
       if (from !== now.current.botId) return;
       if (type === 'flow' && data.rev > now.current.rev) setTimeout(() => { if (data.rev > now.current.rev) setStale(true); }, 1500);
       if (type === 'data') setChange({ ...data, k: uid() }); if (type === 'log') setLogs((l) => [data, ...l].slice(0, 100));
@@ -94,17 +95,17 @@ export default function App({ mode, onOut }) {
   const dropWire = (e, s) => { if (s.toNode || !s.fromNode || s.fromHandle?.type !== 'source' || e.target.closest?.('.block')) return; const pt = 'changedTouches' in e ? e.changedTouches[0] : e; const r = wrap.current.getBoundingClientRect(); setQuick({ x: Math.min(pt.clientX - r.x, r.width - 270), y: Math.min(pt.clientY - r.y, Math.max(10, r.height - 380)), at: flow.screenToFlowPosition({ x: pt.clientX, y: pt.clientY }), from: { node: s.fromNode.id, port: s.fromHandle.id ?? 'next' } }); };
   const newPage = () => { const name = prompt('Name for the new page'); if (!name?.trim()) return; commit(); const id = uid(); setPages([...pages, { id, name: name.trim().slice(0, 60), nodes: [], edges: [] }]); setPageId(id); };
   const renamePage = (p) => { const name = prompt('Page name. Leave empty to delete the page.', p.name); if (name === null) return; if (!name.trim()) { if (pages.length === 1) return say('A bot needs at least one page', 'bad'); if (p.nodes.length && !confirm(`Delete "${p.name}" and its ${p.nodes.length} blocks?`)) return; commit(); setPages(pages.filter((x) => x.id !== p.id)); return; } commit(); setPages(pages.map((x) => (x.id === p.id ? { ...x, name: name.trim().slice(0, 60) } : x))); };
-  const newBot = async () => { const name = prompt('Name for the new bot'); if (!name?.trim()) return; try { const b = await api('POST', 'bots', { name }); setBots((l) => [...l, b]); await open(b.id); } catch (e) { say(e.message, 'bad'); } };
+  const leave = () => !dirty || confirm('Leave without saving?');
   const exportIt = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(toFlow(pages), null, 2)], { type: 'application/json' })); a.download = `${bot.id}.osbot.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   const importIt = (f) => { if (!Array.isArray(f?.pages) || !f.pages.every((p) => Array.isArray(p?.nodes) && Array.isArray(p?.edges))) throw new Error('That file is not an OSBot export'); commit(); const fresh = toCanvas(f).map((p) => ({ ...p, id: uid() })); setPages([...pages, ...fresh]); setPageId(fresh[0].id); say(`Added ${fresh.length} ${fresh.length === 1 ? 'page' : 'pages'}. Save to use them.`); };
   const status = { on: `Online${bot.servers ? ` in ${bot.servers} ${bot.servers === 1 ? 'server' : 'servers'}` : ''}`, starting: 'Connecting…', off: 'Stopped' }[bot.status];
 
   return <Editor.Provider value={ctx}><div className={`app${drawer ? ` show-${drawer}` : ''}`}>
-    <header className="top"><Mark />
-      <select aria-label="Bot" value={botId} onChange={(e) => { if (e.target.value === '+') return newBot(); if (dirty && !confirm('Leave without saving?')) return; open(e.target.value); }}>{bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}<option value="+">New bot…</option></select>
+    <header className="top"><a className="homelink" href="/" title="Your bots" onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); if (leave()) go('/'); }}><Mark /></a>
+      <select aria-label="Bot" value={botId} onChange={(e) => { if (!leave()) return; go(e.target.value === '*' ? '/' : `/bots/${e.target.value}`); }}>{bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}<option value="*">All bots…</option></select>
       <span className={`state ${bot.status}`}>{offline ? 'Lost contact, retrying' : status}</span><span className="gap" />
       <button onClick={() => setSettings(true)}>Settings{bot.foreign && <i className="dot" />}</button><button onClick={power} className={bot.status === 'off' ? 'start' : ''}>{bot.status === 'off' ? 'Start bot' : 'Stop bot'}</button><button className="go" disabled={!dirty} onClick={save}>{dirty ? 'Save' : 'Saved'}</button>
-      {mode === 'password' && <button className="plain" onClick={async () => { if (dirty && !confirm('Leave without saving?')) return; await api('POST', 'logout'); onOut(); }}>Sign out</button>}</header>
+      <Account me={me} onOut={onOut} beforeLeave={leave} /></header>
     {(bot.error || stale || bot.foreign) && <div className="banner" role="alert">{stale ? <>This bot was changed in another window.<button onClick={() => { if (!dirty || confirm('Drop your unsaved changes and load the other version?')) open(botId); }}>Load that version</button></> : bot.error ? bot.error : <>Commands are on hold: this bot has some from another program.<button onClick={() => setSettings(true)}>Review</button></>}</div>}
     <aside className="left"><Palette onPick={addHere} /></aside>
     <main className="canvas" ref={wrap} onDragOver={(e) => { if (e.dataTransfer.types.includes('osbot/block')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={(e) => { const t = e.dataTransfer.getData('osbot/block'); if (t) { e.preventDefault(); add(t, flow.screenToFlowPosition({ x: e.clientX - 20, y: e.clientY - 15 })); } }}>

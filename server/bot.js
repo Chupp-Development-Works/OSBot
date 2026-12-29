@@ -33,7 +33,12 @@ export class Bot {
   setStatus(status, error = null) { this.status = status; this.error = error; this.emit('status', this.summary()); }
   summary() {
     const u = this.client?.user;
-    return { id: this.id, name: this.settings.name, status: this.status, error: this.error, user: u ? { name: u.displayName, avatar: u.displayAvatarURL({ size: 64 }), id: u.id } : null, servers: this.client?.guilds.cache.size ?? 0, hasToken: !!this.token, testServer: this.settings.testServer, autostart: this.settings.autostart, needs: this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]), foreign: this.foreign ?? null };
+    return { id: this.id, name: this.settings.name, status: this.status, error: this.error, user: u ? { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id } : this.settings.lastUser ?? null, servers: this.client?.guilds.cache.size ?? 0, hasToken: !!this.token, testServer: this.settings.testServer, autostart: this.settings.autostart, needs: this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]), foreign: this.foreign ?? null };
+  }
+  /** For its card: a small picture of its biggest page. */
+  card() {
+    const page = this.flow.pages.reduce((a, b) => (b.nodes.length > a.nodes.length ? b : a)); const nodes = page.nodes.slice(0, 60); const at = new Map(nodes.map((n, i) => [n.id, i]));
+    return { ...this.summary(), pages: this.flow.pages.length, commands: commands(this.flow).list.length, edited: fs.statSync(path.join(this.dir, 'flow.json'), { throwIfNoEntry: false })?.mtimeMs ?? null, look: { nodes: nodes.map((n) => [Math.round(n.position.x), Math.round(n.position.y), n.type]), wires: page.edges.filter((e) => at.has(e.source) && at.has(e.target)).map((e) => [at.get(e.source), at.get(e.target)]) } };
   }
   get token() { return this.private.token || (this.id === 'main' ? process.env.DISCORD_TOKEN : '') || ''; }
   saveSettings(patch) { Object.assign(this.settings, patch); writeJson(path.join(this.dir, 'settings.json'), this.settings); this.emit('status', this.summary()); }
@@ -94,7 +99,8 @@ export class Bot {
       this.setStatus('off', text); throw Object.assign(new Error(text), { status: 400 });
     }
     if (this.client !== client) return void client.destroy();
-    this.setStatus('on'); this.schedule();
+    const u = client.user; this.settings.lastUser = { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id };
+    this.saveSettings({}); this.setStatus('on'); this.schedule();
     await this.register().catch((e) => this.log(`Commands were not updated: ${e.message}`));
   }
   async stop() {

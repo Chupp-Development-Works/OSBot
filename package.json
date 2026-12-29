@@ -1,8 +1,13 @@
 {
   "name": "osbot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A self-hosted Discord bot builder. Draw flows, press save, and the bot does it.",
+  "homepage": "https://github.com/Chupp-Development-Works/OSBot",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chupp-Development-Works/OSBot.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.13"

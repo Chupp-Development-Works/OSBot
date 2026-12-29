@@ -42,6 +42,11 @@ main() {
   keep_or_set OSBOT_PASSWORD "$(od -An -tx1 -N12 /dev/urandom | tr -d ' \n')"
   keep_or_set TZ "$(cat /etc/timezone 2>/dev/null || echo UTC)"
 
+  # Only for the command that the editor shows for an update. It's written again each time, in case
+  # the folder moved.
+  sed -i '/^OSBOT_FOLDER=/d' .env
+  case "$PWD" in *[!A-Za-z0-9_./-]*) ;; *) echo "OSBOT_FOLDER=$PWD" >>.env ;; esac
+
   # OSBot doesn't run as root in Docker, so its files have to belong to its user. They include your
   # bot tokens, so nobody else can open the folder.
   mkdir -p data
@@ -60,14 +65,14 @@ main() {
   echo
   echo "Done. OSBot is running, and starts by itself with this machine."
   echo
-  if [ -n "$(get CF_ACCESS_AUD)" ]; then
-    echo "  Sign in at the address you gave it in Cloudflare. For your tunnel, it's at http://$address:3100"
-  else
-    echo "  Open      http://$address:3100"
-    echo "  Password  to see it, run: grep OSBOT_PASSWORD $PWD/.env"
-    echo
-    echo "Only use it on a network you trust, since the password isn't encrypted on its way."
-  fi
+  echo "  Open      http://$address:3100"
+  echo "  Password  to see it, run: grep OSBOT_PASSWORD $PWD/.env"
+  echo
+  echo "If you changed how you sign in, that still counts. Otherwise, only use it on a network you"
+  echo "trust, since the password isn't encrypted on its way."
+  echo
+  echo "To sign in with Cloudflare, Google or Discord, select your account at the top right, then"
+  echo "Sign-in settings."
   echo
   echo "  docker compose ps        is it running?"
   echo "  docker compose stop      stop it until you start it again"
