@@ -29,7 +29,7 @@ It's one program: the editor, the bot, its data and its token all stay on your o
 
 ## What it does
 
-- Has 281 blocks: 106 ways to start a flow, 143 things to do in Discord, and 32 for logic and data
+- Has 282 blocks: 106 ways to start a flow, 143 things to do in Discord, and 33 for logic and data
 - Starts a flow from commands, buttons, menus, forms, a schedule, or any event that discord.js knows
 - Sends messages, embeds, buttons, menus, forms, polls and layouts
 - Manages members, roles, channels, threads, events, emojis and AutoMod
@@ -294,7 +294,7 @@ Select a start and choose **Test this flow**. It runs with pretend values that y
 | Members and roles | Give and take roles, time out, kick, ban, nicknames, and searching |
 | Channels and threads | Create, change, copy and delete, permissions, invites, webhooks and forum posts |
 | Server and bot | Server settings, the welcome screen, templates, emojis, stickers, sounds, events, AutoMod, the audit log, and the bot's status and profile |
-| Logic | If, switch, cooldowns, chance, waiting, loops, your own functions, and planning them for later |
+| Logic | If, if role exists, switch, cooldowns, chance, waiting, loops, your own functions, and planning them for later |
 | Data and tools | Saved values, lists, leaderboards, math, text, time and web requests |
 
 To make a subcommand, put a space in the command: `ticket close`.

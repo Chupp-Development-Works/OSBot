@@ -34,6 +34,7 @@ export function libraryAt({ page, nodeId, blocks, trace, kept, secrets, pages, h
     }
     if (def?.type === 'start.command' && !(f.options ?? []).some((o) => o.type === 'user')) by.options.tip = `To let people pick someone, add an option of the type "user" to /${f.name || 'your command'}. It then shows here.`;
   }
+  if (!all.some((v) => blocks.get(page.nodes.find((n) => n.id === v.id)?.data.block)?.kind === 'trigger')) by.options.tip = "This block isn't joined to a start yet. Pull a wire from your command to it, and the command's values show here.";
   // Saved data: what is stored already, plus every name a block here will store.
   const names = [...kept, ...pages.flatMap((p) => p.nodes.filter((n) => /^data\.(set|add|push|get)$/.test(n.data.block) && n.data.f.name).map((n) => ({ name: n.data.f.name, scope: n.data.f.scope || 'member' })))];
   for (const { name, scope } of names) if (!/[.|{}]/.test(name)) put('saved', scope, WHOSE[scope], { path: `saved.${scope}.${name}`, label: tidy(name) });

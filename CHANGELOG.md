@@ -1,5 +1,10 @@
 # Changes
 
+## 0.6.1
+
+- **If role exists**: checks for a role by name, which can hold variables, and leaves by true or false.
+- **Variables** says so when a block isn't joined to a start yet, so it has no command values to show.
+
 ## 0.6.0
 
 - **Webhook received**: other apps can start a flow by posting to an address of its own. Whatever they send shows up in **Variables**.

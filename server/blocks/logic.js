@@ -1,5 +1,6 @@
 import { download } from '../net.js';
 import { lookup, renderUrl, show } from '../template.js';
+import * as P from '../public.js';
 import { BREAK, STOP } from '../signals.js';
 import { SCOPES } from '../store.js';
 
@@ -64,6 +65,9 @@ export default [
       ctx.vars.cooldown = { left, ready_at: Math.floor(Date.now() / 1000) + left };
       return { port: left ? 'wait' : 'ready' };
     }, { ports: ['ready', 'wait'], gives: ['cooldown'] }),
+  L('logic.role', 'If role exists', [{ key: 'name', label: 'Role name', kind: 'text', required: true, help: 'Mix text and variables, such as {{user.name}}-team. Capitals make no difference.' }],
+    async ({ name }, ctx) => { const r = await ctx.findRole(name); return { port: r ? 'true' : 'false', result: P.role(r) ?? null }; },
+    { ports: ['true', 'false'], saveAs: 'role', discord: true, dryPort: 'true', help: 'Looks for a role with this name in the server.' }),
   L('logic.chance', 'Random chance', [{ key: 'percent', label: 'Percent', kind: 'number', default: 50, required: true }], ({ percent }) => ({ port: Math.random() * 100 < percent ? 'yes' : 'no' }), { ports: ['yes', 'no'] }),
   L('logic.wait', 'Wait', [{ key: 'amount', label: 'How long', kind: 'number', default: 5, required: true }, { key: 'unit', label: 'Unit', kind: 'select', options: ['seconds', 'minutes', 'hours'], default: 'seconds' }],
     async ({ amount, unit }, ctx) => { const ms = amount * { seconds: 1e3, minutes: 6e4, hours: 36e5 }[unit]; if (!(ms >= 0) || ms > 6048e5) throw new Error('Wait can be 0 seconds to 7 days'); if (!ctx.dry) await ctx.sleep(ms); }, { help: 'Waits are lost if the bot restarts.' }),

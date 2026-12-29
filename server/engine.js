@@ -170,12 +170,13 @@ export class Run {
     if (!m) { const n = raw.replace(/^#/, '').toLowerCase(); const c = (await this.guild()).channels.cache.find((x) => x.name.toLowerCase() === n); if (c) return c; }
     throw new Error(`There is no channel "${raw}"`);
   }
-  async role(v) {
-    const raw = show(v?.id ?? v).trim(); const m = raw.match(ID); const g = await this.guild();
-    const n = raw.replace(/^@/, '').toLowerCase();
-    const r = m ? await g.roles.fetch(m[1]) : g.roles.cache.find((x) => x.name.toLowerCase() === n);
-    if (!r) throw new Error(`There is no role "${raw}"`); return r;
+  /** By its exact name, a mention or an ID. Null when there is none. */
+  async findRole(v) {
+    const raw = show(v?.id ?? v).trim(); const g = await this.guild(); const n = raw.replace(/^@/, '').toLowerCase(); if (!n) return null;
+    const id = raw.match(ID)?.[1];
+    return g.roles.cache.find((x) => x.name.trim().toLowerCase() === n) ?? (id ? await g.roles.fetch(id).catch((e) => { if (e.code === 10011) return null; throw e; }) : null) ?? null;
   }
+  async role(v) { const r = await this.findRole(v); if (!r) throw new Error(`There is no role "${show(v?.id ?? v).trim()}"`); return r; }
   async member(v) { return (await this.guild()).members.fetch(this.idOf(v)); }
   async user(v) { return this.client.users.fetch(this.idOf(v)); }
   async message(ch, id) { return (await this.channel(ch)).messages.fetch(show(id?.id ?? id).split('/').at(-1)); }
