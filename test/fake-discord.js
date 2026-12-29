@@ -54,6 +54,8 @@ export async function fakeDiscord() {
     let b; const type = req.headers['content-type'] ?? '';
     if (type.includes('json')) b = JSON.parse(raw); else if (type.includes('multipart')) { const m = raw.toString('latin1').match(/name="payload_json"\r\n(?:.*\r\n)*?\r\n(.*)\r\n/); b = m ? JSON.parse(Buffer.from(m[1], 'latin1').toString()) : {}; b.__multipart = raw.toString('latin1'); }
     calls.push({ method: req.method, path: p, body: b, query: u.search }); const clean = b && !Array.isArray(b) ? { ...b } : b; if (clean) { delete clean.__multipart; delete clean.attachments; }
+    const no = req.method === 'PUT' && p.endsWith('/commands') ? b.flatMap((c, i) => (state.refuse?.includes(c.name) ? [[i, { description: { _errors: [{ code: 'X', message: 'Not allowed' }] } }]] : [])) : [];
+    if (no.length) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ code: 50035, message: 'Invalid Form Body', errors: Object.fromEntries(no) })); }
     const out = respond(req.method, p, clean);
     res.writeHead(out === null ? 204 : 200, out === null ? {} : { 'content-type': 'application/json' }); res.end(out === null ? undefined : JSON.stringify(out));
   });

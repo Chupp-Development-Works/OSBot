@@ -1,5 +1,12 @@
 # Changes
 
+## 0.2.3
+
+- Bots that were running come back by themselves after an update or a restart.
+- After each save, OSBot says how many commands are live in Discord. Settings lists them, and can send them again.
+- One command that Discord doesn't accept no longer holds back the others, and you see which one it is and why.
+- Capital letters in a command's name work. Discord shows them in lower case.
+
 ## 0.2.2
 
 - Pick channels, roles and people by name, grouped by server and category. Each block only lists what fits it.

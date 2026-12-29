@@ -5,12 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { Bot } from '../server/bot.js';
 import { catalog } from '../server/blocks/index.js';
+import { createApp } from '../server/index.js';
 import { ID, channels, fakeDiscord, flow, guild, member, message, until, user } from './fake-discord.js';
 
 const fake = await fakeDiscord(); process.env.DISCORD_API = fake.url; const logs = [];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'osbot-')); const bot = new Bot('t', dir, (m) => { if (m.type === 'log') logs.push(m.data.text); }); bot.private.token = 'MTIz.abc.def';
 fs.writeFileSync(path.join(bot.filesDir, 'pic.png'), 'PNGDATA');
-test.after(async () => { await bot.close(); await fake.close(); fs.rmSync(dir, { recursive: true }); });
+test.after(async () => { if (bot.client) await bot.stop(); await bot.close(); await fake.close(); fs.rmSync(dir, { recursive: true }); });
 const since = () => { const n = fake.calls.length; return () => fake.calls.slice(n); };
 const ran = (n = 0) => until(() => bot.runs[n]?.status !== 'running' && bot.runs[n], 'a run'); const clear = () => { bot.runs.length = 0; };
 const cb = (c) => c.path.startsWith('/interactions/'); const text = (name, value) => ({ type: 1, components: [{ type: 4, custom_id: name, value }] });
@@ -86,4 +87,14 @@ test('pickers leave out channels the bot cannot see', async () => {
   assert.ok(!g.channels.some((c) => c.name === '___hidden___')); assert.equal(g.channels.find((c) => c.name === 'open').in, null, 'its category is hidden, so it stands alone'); assert.equal(g.channels.find((c) => c.name === 'a thread').in, ID.text); assert.deepEqual(g.roles.map((r) => r.name), ['Mods']); fake.push('GUILD_DELETE', { id }); await until(() => bot.places().length === 1);
 });
 test("another program's commands are not replaced without asking", async () => { await bot.stop(); bot.settings.ownsCommands = []; bot.settings.commandHash = ''; fake.existing.push({ id: '5', name: 'theirs', type: 1, description: 'x', application_id: ID.app, version: '1' }); const calls = since(); await bot.start(); assert.deepEqual(bot.summary().foreign, ['theirs']); assert.ok(!calls().some((c) => c.method === 'PUT')); bot.saveSettings({ replaceCommands: true }); await bot.register(); assert.equal(bot.summary().foreign, null); assert.ok(calls().some((c) => c.method === 'PUT')); });
-test('refused intents are explained', async () => { await bot.stop(); fake.state.denyIntents = true; await assert.rejects(bot.start(), /Server Members Intent|Message Content Intent/); assert.equal(bot.status, 'off'); fake.state.denyIntents = false; });
+test('saving sends commands, and one bad command does not hold back the rest', async () => {
+  const f = (...names) => flow(names.flatMap((name, i) => [[`c${i}`, 'start.command', { name }], [`r${i}`, 'msg.reply', { content: `ran ${name}` }]]), names.map((_, i) => `c${i}>r${i}`)); const last = () => fake.calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/commands')).at(-1).body.map((c) => c.name);
+  await until(() => bot.status === 'on'); let r = await bot.setFlow(f('one', 'Two')); assert.equal(r.sent, 'sent'); assert.deepEqual(last(), ['one', 'two']); assert.deepEqual(r.commandState.live, ['/one', '/two']); clear(); const calls = since(); fake.interact(2, { id: '1', name: 'two', type: 1 }); assert.equal((await ran()).status, 'ok'); assert.equal(calls().find(cb).body.data.content, 'ran Two');
+  fake.state.refuse = ['nope']; r = await bot.setFlow(f('one', 'nope', 'bad!name')); assert.deepEqual(last(), ['one']); assert.deepEqual(r.commandState.bad.map((x) => x.name), ['bad!name', 'nope']); assert.match(r.commandState.bad[1].reason, /Not allowed/); fake.state.refuse = null; r = await bot.setFlow(f('one', 'nope')); assert.deepEqual(last(), ['one', 'nope'], 'it is tried again');
+  await Promise.all([bot.setFlow(f('x1')), bot.setFlow(f('x2'))]); assert.deepEqual(last(), ['x2']); const n = since(); await bot.setFlow(f('x2')); assert.ok(!n().some((c) => c.method === 'PUT')); await bot.register(true); assert.ok(n().some((c) => c.method === 'PUT'));
+});
+test('refused intents are explained', async (t) => { t.after(() => { fake.state.denyIntents = false; }); await bot.stop(); await bot.setFlow(flow([['m', 'on.messageCreate']], [])); fake.state.denyIntents = true; await assert.rejects(bot.start(), /Message Content Intent/); assert.equal(bot.status, 'off'); fake.state.denyIntents = false; });
+test('bots that were running come back after a restart', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'osbot-r-')); const open = () => createApp({ dataDir, env: { OSBOT_PASSWORD: 'x' } }); const shut = (a) => a.close();
+  let app = await open(); let b = app.bots.get('main'); b.private.token = 'MTIz.abc.def'; b.savePrivate(); await b.start(); await shut(app); app = await open(); b = app.bots.get('main'); await until(() => b.status === 'on', 'the bot to come back'); b.saveSettings({ running: false }); await shut(app); app = await open(); await new Promise((r) => setTimeout(r, 150)); assert.equal(app.bots.get('main').status, 'off', 'it was stopped on purpose'); await shut(app); fs.rmSync(dataDir, { recursive: true });
+});

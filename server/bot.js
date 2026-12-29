@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { ChannelFlags, Client, GatewayIntentBits, Partials } from 'discord.js';
+import { ApplicationCommandType, ChannelFlags, Client, GatewayIntentBits, Partials } from 'discord.js';
 import { BLOCKS } from './blocks/index.js';
 import { PRIVILEGED } from './blocks/events.js';
 import { cronMatches } from './blocks/starts.js';
 import { Run, fill, matches, optionValue } from './engine.js';
 import { Store, readJson, writeJson } from './store.js';
 import { Voice } from './voice.js';
-import { checkShape, commands, validate } from './validate.js';
+import { checkShape, commands, rejected, validate } from './validate.js';
 import * as P from './public.js';
 
 const PRIVILEGED_NAMES = { GuildMembers: 'Server Members Intent', GuildPresences: 'Presence Intent', MessageContent: 'Message Content Intent' };
@@ -33,7 +33,7 @@ export class Bot {
   setStatus(status, error = null) { this.status = status; this.error = error; this.emit('status', this.summary()); }
   summary() {
     const u = this.client?.user;
-    return { id: this.id, name: this.settings.name, status: this.status, error: this.error, user: u ? { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id } : this.settings.lastUser ?? null, servers: this.client?.guilds.cache.size ?? 0, hasToken: !!this.token, testServer: this.settings.testServer, autostart: this.settings.autostart, needs: this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]), foreign: this.foreign ?? null };
+    return { id: this.id, name: this.settings.name, status: this.status, error: this.error, user: u ? { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id } : this.settings.lastUser ?? null, servers: this.client?.guilds.cache.size ?? 0, hasToken: !!this.token, testServer: this.settings.testServer, autostart: this.settings.autostart, needs: this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]), foreign: this.foreign ?? null, commandState: this.commandState ?? null };
   }
   /** For its card: a small picture of its biggest page. */
   card() {
@@ -61,10 +61,13 @@ export class Bot {
     writeJson(path.join(this.dir, 'flow.json'), flow);
     this.flow = flow; this.rev++; this.index();
     this.emit('flow', { rev: this.rev });
+    let sent = 'off';
     if (this.status === 'on') {
-      if (this.intents().join() !== before) { await this.stop(); this.start().catch(() => {}); } else { this.schedule(); this.register().catch((e) => this.log(`Commands were not updated: ${e.message}`)); }
+      const send = this.intents().join() !== before ? this.stop().then(() => this.start()) : (this.schedule(), this.register());
+      const work = send.then(() => 'sent', (e) => { this.log(`Commands were not updated: ${e.message}`); return 'failed'; });
+      sent = await Promise.race([work, new Promise((ok) => setTimeout(ok, 5000, 'sending').unref())]); // Discord can make us wait, a save shouldn't
     }
-    return { rev: this.rev, issues: validate(flow) };
+    return { rev: this.rev, issues: validate(flow), sent, commandState: this.commandState ?? null };
   }
   repliesPrivately(page, from) {
     const seen = new Set(); const queue = [from];
@@ -82,8 +85,9 @@ export class Bot {
     if (this.status === 'on' || this.status === 'starting') return;
     if (!this.token) throw Object.assign(new Error('Add the bot token first'), { status: 400 });
     this.setStatus('starting');
+    const listens = this.intents();
     const client = this.client = new Client({
-      intents: this.intents().map((i) => GatewayIntentBits[i]),
+      intents: listens.map((i) => GatewayIntentBits[i]),
       partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.User, Partials.GuildMember, Partials.ThreadMember, Partials.GuildScheduledEvent],
       allowedMentions: { parse: ['users'] },
       ...(process.env.DISCORD_API ? { rest: { api: process.env.DISCORD_API } } : {}), // tests point this at a fake Discord
@@ -95,12 +99,14 @@ export class Bot {
     try { await client.login(this.token); await ready; } catch (e) {
       if (this.client !== client) return;
       await client.destroy().catch(() => {}); this.client = null;
+      const lasting = /disallowed intents|invalid token/i.test(e.message);
       const text = /disallowed intents/i.test(e.message) ? `Turn on ${this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]).join(' and ')} for this bot in the Discord Developer Portal, under Bot.` : /invalid token/i.test(e.message) ? 'Discord did not accept the token.' : e.message;
-      this.setStatus('off', text); throw Object.assign(new Error(text), { status: 400 });
+      this.setStatus('off', text); throw Object.assign(new Error(text), { status: 400, lasting });
     }
     if (this.client !== client) return void client.destroy();
     const u = client.user; this.settings.lastUser = { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id };
-    this.saveSettings({}); this.setStatus('on'); this.schedule();
+    this.saveSettings({ running: true }); this.setStatus('on'); this.schedule();
+    if (this.intents().join() !== listens.join()) { await this.stop(); return this.start(); } // saved while it was connecting
     await this.register().catch((e) => this.log(`Commands were not updated: ${e.message}`));
   }
   async stop() {
@@ -110,24 +116,37 @@ export class Bot {
     const c = this.client; this.client = null; this.setStatus('off');
     await c?.destroy();
   }
-  async close() { await this.stop(); this.store.close(); }
+  /** After OSBot itself restarted. The internet may not be back yet, so it keeps trying. */
+  async resume() {
+    try { await this.start(); } catch (e) { console.error(`${this.id}: ${e.message}`); if (!e.lasting && !this.closed) this.retry = setTimeout(() => this.resume(), 30_000); }
+  }
+  async close() { this.closed = true; clearTimeout(this.retry); await this.stop(); this.store.close(); }
 
-  /** Discord replaces the whole command list at once, so this only runs when something changed. */
-  async register() {
-    const { list } = commands(this.flow); const app = this.client.application; const target = this.settings.testServer || 'global';
-    const hash = crypto.createHash('sha256').update(JSON.stringify([this.client.user.id, target, list], (_, v) => (typeof v === 'bigint' ? String(v) : v))).digest('hex');
-    if (hash === this.settings.commandHash) return;
-    const guildId = target === 'global' ? undefined : target;
-    if (!this.settings.ownsCommands?.includes(`${this.client.user.id}:${target}`)) {
+  /** One at a time, so two quick saves can't finish in the wrong order. */
+  register(again = false) { const p = (this.sending ?? Promise.resolve()).then(() => this.sendCommands(again)); this.sending = p.catch(() => {}); return p; }
+
+  /** Discord replaces the whole command list at once, so this only sends when something changed. */
+  async sendCommands(again) {
+    if (this.status !== 'on') return; const client = this.client; const me = client.user.id;
+    const built = commands(this.flow); let { list } = built; const app = client.application; const target = this.settings.testServer || 'global'; const guildId = target === 'global' ? undefined : target;
+    const skipped = built.issues.filter((i) => i.level === 'error').map((i) => ({ name: this.flow.pages.find((p) => p.id === i.page)?.nodes.find((n) => n.id === i.node)?.data.name || 'No name', reason: i.message }));
+    const done = (bad, at = Date.now()) => { this.commandState = { live: list.map((c) => (c.type === ApplicationCommandType.ChatInput ? `/${c.name}` : c.name)), bad: [...skipped, ...bad], at, where: guildId ? client.guilds.cache.get(guildId)?.name ?? 'the test server' : null }; this.emit('status', this.summary()); };
+    const hash = crypto.createHash('sha256').update(JSON.stringify([me, target, list], (_, v) => (typeof v === 'bigint' ? String(v) : v))).digest('hex');
+    if (hash === this.settings.commandHash && !again) return done([], this.commandState?.at ?? this.settings.commandsAt ?? Date.now());
+    if (!this.settings.ownsCommands?.includes(`${me}:${target}`)) {
       const there = await app.commands.fetch({ guildId }); const mine = new Set(list.map((c) => c.name));
       const foreign = [...there.values()].filter((c) => !mine.has(c.name)).map((c) => c.name);
       if (foreign.length && !this.settings.replaceCommands) { this.foreign = foreign; this.emit('status', this.summary()); this.log(`This bot already has commands from another program (${foreign.join(', ')}). Confirm in Settings before OSBot replaces them.`); return; }
     }
-    this.foreign = null;
-    await app.commands.set(list, guildId);
-    for (const own of this.settings.ownsCommands ?? []) { const [who, where] = own.split(':'); if (who === this.client.user.id && where !== target) await app.commands.set([], where === 'global' ? undefined : where).catch(() => {}); }
-    this.saveSettings({ commandHash: hash, ownsCommands: [`${this.client.user.id}:${target}`], replaceCommands: false });
-    this.log(`${list.length} command${list.length === 1 ? '' : 's'} registered ${guildId ? 'in the test server' : 'everywhere'}`);
+    this.foreign = null; const bad = [];
+    try { await app.commands.set(list, guildId); } catch (e) {
+      // One command Discord won't take shouldn't hold back the others.
+      const no = new Map(rejected(e.rawError)); if (!no.size) { this.commandState = { live: [], bad: [{ name: 'All commands', reason: e.message }], at: Date.now(), where: null }; this.emit('status', this.summary()); throw e; }
+      for (const [i, reason] of no) bad.push({ name: list[i]?.name ?? 'A command', reason }); list = list.filter((_, i) => !no.has(i)); await app.commands.set(list, guildId);
+    }
+    for (const own of this.settings.ownsCommands ?? []) { const [who, where] = own.split(':'); if (who === me && where !== target) await app.commands.set([], where === 'global' ? undefined : where).catch(() => {}); }
+    this.saveSettings({ commandHash: bad.length ? '' : hash, commandsAt: Date.now(), ownsCommands: [`${me}:${target}`], replaceCommands: false }); done(bad);
+    this.log(`${list.length} command${list.length === 1 ? '' : 's'} sent to Discord ${guildId ? 'for the test server' : 'for every server'}`); for (const x of [...skipped, ...bad]) this.log(`Left out ${x.name}: ${x.reason}`);
   }
 
   // ---- running
@@ -155,7 +174,7 @@ export class Bot {
     const base = { user: P.user(i.user), member: P.member(i.member), channel: P.channel(i.channel), server: P.server(i.guild), locale: i.locale };
     const starts = (type, test) => this.triggers.filter((t) => t.node.type === type && test(t.node.data ?? {}));
     const full = () => [i.commandName, i.options?.getSubcommandGroup?.(false), i.options?.getSubcommand?.(false)].filter(Boolean).join(' ');
-    const clean = (s) => String(s ?? '').trim().replace(/^\//, '').replace(/\s+/g, ' ');
+    const clean = (s) => String(s ?? '').trim().replace(/^\//, '').replace(/\s+/g, ' ').toLowerCase();
     const flat = (l) => (l ?? []).flatMap((o) => (o.options && o.type < 3 ? flat(o.options) : [o]));
     let hits = []; let vars = base;
     if (i.isChatInputCommand()) {

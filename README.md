@@ -181,13 +181,13 @@ On a server, run these in the `OSBot` folder:
 | See what went wrong | `docker compose logs` |
 | See the password it started with | `grep OSBOT_PASSWORD .env` |
 
-After a restart, only bots with **Start this bot when OSBot starts** turned on connect by themselves. It's in **Settings**.
+After a restart or an update, the bots that were running come back by themselves. Turn on **Always start this bot with OSBot** in **Settings** for one that should start even if you had stopped it.
 
 ## Build a flow
 
 1. Drag a start from the left, such as **Slash command**, and fill it in on the right.
 2. Pull a wire out of its right side and let go in empty space. Pick the next block.
-3. Press **Save**. On a running bot, the change works right away.
+3. Press **Save**. On a running bot, the change works right away, and OSBot says how many commands are live in Discord. For a new command, restart Discord with Ctrl+R if you don't see it.
 
 A block with several ways out, such as **If**, has a wire for each. If two wires leave the same spot, the one that leads higher up runs first.
 
@@ -332,7 +332,7 @@ Your bots, password and settings stay the same. OSBot looks for new versions onc
 | --- | --- |
 | It asks you to turn on an intent | Your blocks listen to something Discord protects. In the Developer Portal, open **Bot**, turn on the ones it names, and start the bot again. |
 | "Discord did not accept the token" | Select **Reset Token** in the Developer Portal and paste the new one in **Settings**. |
-| Commands don't appear | Restart Discord. Then check **Log** under **Runs**, and that the **Test server ID** is the right server or empty. |
+| Commands don't appear | Press **Save** and check that the bot is **Online**. Then restart Discord with Ctrl+R. **Settings** lists the commands that are live, says why one was left out, and can send them again. |
 | "Its commands are on hold" | This bot has commands from another program. Use a new bot, or replace them in **Settings**. |
 | "Something went wrong." in Discord | Open **Runs** and select the run in red. |
 | A channel isn't in the list | The bot can't see it. In Discord, give the bot's role **View Channel** there. |

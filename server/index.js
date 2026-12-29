@@ -37,7 +37,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR ?? path.join(RO
     fs.mkdirSync(path.join(botsDir, 'main')); writeJson(path.join(botsDir, 'main', 'flow.json'), starter()); writeJson(path.join(botsDir, 'main', 'settings.json'), { name: 'My bot', testServer: '', autostart: false });
   }
   for (const d of fs.readdirSync(botsDir, { withFileTypes: true })) if (d.isDirectory() && /^[a-z0-9-]+$/.test(d.name)) load(d.name);
-  for (const b of bots.values()) if (b.settings.autostart && b.token) b.start().catch((e) => console.error(`${b.id}: ${e.message}`));
+  for (const b of bots.values()) if ((b.settings.autostart || b.settings.running) && b.token) b.resume();
 
   const body = async (req, max = 5e6) => { const parts = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw fail(413, 'That is too large'); parts.push(c); } return Buffer.concat(parts); };
   const json = async (req) => { if (!/^application\/json/.test(req.headers['content-type'] ?? '')) throw fail(415, 'Send JSON'); try { return JSON.parse((await body(req)).toString() || '{}'); } catch (e) { throw e.status ? e : fail(400, 'Broken JSON'); } };
@@ -102,8 +102,9 @@ export async function createApp({ dataDir = process.env.DATA_DIR ?? path.join(RO
     }],
     ['PUT', 'bots/:bot/secrets/:name', async (b, p, req) => { const { value } = await json(req); if (!/^[A-Za-z_]\w{0,49}$/.test(p.name)) throw fail(400, 'Secret names use letters, numbers and _'); if (typeof value !== 'string' || !value) throw fail(400, 'The secret is empty'); b.secrets[p.name] = value; b.savePrivate(); return Object.keys(b.secrets); }],
     ['DELETE', 'bots/:bot/secrets/:name', (b, p) => { delete b.secrets[p.name]; b.savePrivate(); return Object.keys(b.secrets); }],
-    ['POST', 'bots/:bot/start', async (b) => { await b.start(); return b.summary(); }],
-    ['POST', 'bots/:bot/stop', async (b) => { await b.stop(); return b.summary(); }],
+    ['POST', 'bots/:bot/start', async (b) => { clearTimeout(b.retry); await b.start(); return b.summary(); }],
+    ['POST', 'bots/:bot/stop', async (b) => { clearTimeout(b.retry); b.saveSettings({ running: false }); await b.stop(); return b.summary(); }],
+    ['POST', 'bots/:bot/commands', async (b) => { if (b.status !== 'on') throw fail(400, 'Start the bot first'); await b.register(true); return b.summary(); }],
     ['POST', 'bots/:bot/test', async (b, _, req) => { const { page, node, vars } = await json(req); if (!vars || typeof vars !== 'object' || Array.isArray(vars)) throw fail(400, 'Sample values must be an object'); return { run: await b.test(page, node, vars) }; }],
     ['GET', 'bots/:bot/runs', (b) => b.runs],
     ['GET', 'bots/:bot/places', (b) => b.places()],

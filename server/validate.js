@@ -25,11 +25,11 @@ export function commands(flow) {
     if (!['start.command', 'start.userMenu', 'start.messageMenu'].includes(node.type)) continue;
     try {
       const c = fill(BLOCKS.get(node.type).fields, node.data, null);
-      const key = `${node.type}:${String(c.name).trim()}`;
+      const key = `${node.type}:${node.type === 'start.command' ? String(c.name).trim().toLowerCase() : String(c.name).trim()}`;
       if (seen.has(key)) throw new Error(`There are two "${c.name}" commands`); seen.add(key);
       const top = { defaultMemberPermissions: c.permission && c.permission !== 'everyone' ? PermissionFlagsBits[c.permission] : null, contexts: c.dms ? [InteractionContextType.Guild, InteractionContextType.BotDM] : [InteractionContextType.Guild], nsfw: !!c.nsfw };
       if (node.type !== 'start.command') { const name = c.name.trim(); if (name.length > 32) throw new Error('A menu label can be 32 characters'); tree.set(key, { type: node.type === 'start.userMenu' ? ApplicationCommandType.User : ApplicationCommandType.Message, name, ...top }); continue; }
-      const path = c.name.trim().replace(/^\//, '').split(/\s+/).map(optionName);
+      const path = c.name.trim().replace(/^\//, '').toLowerCase().split(/\s+/).map(optionName);
       if (path.length > 3) throw new Error('A command can be three words at most');
       const options = c.options.map(option).sort((a, b) => b.required - a.required); // Discord wants required ones first
       if (new Set(options.map((o) => o.name)).size !== options.length) throw new Error('Two options have the same name');
@@ -67,6 +67,12 @@ export function validate(flow) {
     }
   }
   return issues;
+}
+
+/** Discord names a rejected command by its place in the list. Returns [index, reason] pairs, or none if it's about something else. */
+export function rejected(raw) {
+  const first = (o, at = []) => { if (Array.isArray(o?._errors) && o._errors[0]) return `${at.filter((k) => !/^\d+$/.test(k)).join(' ')}: ${o._errors[0].message}`; for (const [k, v] of Object.entries(o ?? {})) if (v && typeof v === 'object') { const x = first(v, [...at, k]); if (x) return x; } return ''; };
+  return Object.entries(raw?.errors ?? {}).filter(([k]) => /^\d+$/.test(k)).map(([k, v]) => [Number(k), first(v) || 'Discord did not accept it']);
 }
 
 /** Rejects anything that is not a flow before it reaches disk. */
