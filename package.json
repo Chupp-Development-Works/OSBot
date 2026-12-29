@@ -3,6 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "description": "A self-hosted Discord bot builder. Draw flows, press save, and the bot does it.",
+  "license": "AGPL-3.0-only",
   "homepage": "https://github.com/Chupp-Development-Works/OSBot",
   "repository": {
     "type": "git",

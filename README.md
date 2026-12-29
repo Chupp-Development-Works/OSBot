@@ -371,6 +371,6 @@ The tests run the real discord.js against a stand-in for Discord. They fail if a
 
 ## License
 
-OSBot doesn't have a license yet.
+OSBot is under the [GNU Affero General Public License, version 3](LICENSE). You can use, change and share it. If you share your own version, or let others use it over a network, you have to offer them its source code under the same license.
 
 The logo's lettering is Hanken Grotesk, and the editor uses Atkinson Hyperlegible Next, under the [SIL Open Font License](web/public/fonts/LICENSE.txt). The logos of Cloudflare, Google and Discord belong to them, and OSBot isn't affiliated with or endorsed by them.
