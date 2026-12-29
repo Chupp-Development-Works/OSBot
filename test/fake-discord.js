@@ -26,6 +26,13 @@ export async function fakeDiscord() {
   const calls = []; const existing = []; const sockets = new Set(); let seq = 0; const state = { denyIntents: false };
   const respond = (m, p, b) => {
     const r = (re) => p.match(new RegExp(`^${re}$`)); let x;
+    if (r('/channels/\\d+/messages/pins') && m === 'GET') return { items: [{ pinned_at: now, message: message() }], has_more: false }; if (r('/channels/\\d+/polls/\\d+/answers/\\d+')) return { users: [user] }; if (r('/guilds/\\d+/messages/search')) return { doing_deep_historical_index: false, total_results: 1, messages: [[message()]] }; if (r('/channels/\\d+/followers')) return { channel_id: ID.news, webhook_id: ID.hook };
+    if (r('/guilds/\\d+/bulk-ban')) return { banned_users: b.user_ids, failed_users: [] }; if (r('/guilds/\\d+/prune')) return { pruned: 3 }; if (r('/guilds/\\d+/roles/member-counts')) return { [ID.role]: 2 }; if (r('/guilds/\\d+/(roles|channels)') && m === 'PATCH') return guild.roles;
+    if (r('/guilds/\\d+/threads/active') || r('/channels/\\d+/threads/archived/public')) return { threads: [thread()], members: [], has_more: false }; if (r('/webhooks/\\d+')) return m === 'DELETE' ? null : hook; if (r('/guilds/\\d+/templates')) { const x = { code: 'tpl', name: 't', description: '', usage_count: 0, creator_id: ID.user, creator: user, created_at: now, updated_at: now, source_guild_id: ID.guild, serialized_source_guild: {}, is_dirty: null }; return m === 'GET' ? [x] : x; }
+    if (r('/guilds/\\d+/integrations')) return [{ id: '1', name: 'Tw', type: 'twitch', enabled: true, account: { id: '1', name: 'x' } }]; if (r('/guilds/\\d+/welcome-screen')) return { description: 'd', welcome_channels: [] }; if (r('/guilds/\\d+/incident-actions')) return { invites_disabled_until: null, dms_disabled_until: null };
+    if (r('/guilds/\\d+/soundboard-sounds') && m === 'POST') return sound; if (r('/guilds/\\d+/soundboard-sounds/\\d+')) return m === 'DELETE' ? null : sound; if (r('/stage-instances/\\d+') && m === 'PATCH') return { id: fresh(), guild_id: ID.guild, channel_id: ID.stage, topic: b.topic, privacy_level: 2 };
+    if (r('/applications/\\d+/emojis')) return m === 'GET' ? { items: [emoji] } : { ...emoji, id: fresh() }; if (r('/applications/\\d+/entitlements')) return []; if (r('/guilds/\\d+/scheduled-events/\\d+/users')) return [{ guild_scheduled_event_id: ID.event, user }]; if (r('/guilds/\\d+/auto-moderation/rules') && m === 'GET') return [rule]; if (r('/guilds/\\d+/auto-moderation/rules/\\d+')) return m === 'DELETE' ? null : { ...rule, ...b };
+    if (r('/guilds/\\d+/stickers') && m === 'GET') return [sticker]; if (r('/guilds/\\d+/emojis/\\d+') && m === 'PATCH') return { ...emoji, ...b };
     if (r('/gateway/bot')) return { url: `ws://127.0.0.1:${port}`, shards: 1, session_start_limit: { total: 1000, remaining: 1000, reset_after: 0, max_concurrency: 1 } };
     if (r('/applications/\\d+(/guilds/\\d+)?/commands')) return m === 'GET' ? existing : b.map((c) => ({ ...c, id: fresh(), application_id: ID.app, version: '1' }));
     if (r('/interactions/\\d+/[^/]+/callback')) return b.type === 4 ? { interaction: { id: '1', type: 2 }, resource: { type: 4, message: message({ ...b.data, author: bot }) } } : null;
@@ -56,6 +63,7 @@ export async function fakeDiscord() {
     calls.push({ method: req.method, path: p, body: b, query: u.search }); const clean = b && !Array.isArray(b) ? { ...b } : b; if (clean) { delete clean.__multipart; delete clean.attachments; }
     const no = req.method === 'PUT' && p.endsWith('/commands') ? b.flatMap((c, i) => (state.refuse?.includes(c.name) ? [[i, { description: { _errors: [{ code: 'X', message: 'Not allowed' }] } }]] : [])) : [];
     if (no.length) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ code: 50035, message: 'Invalid Form Body', errors: Object.fromEntries(no) })); }
+    if (state.deny?.test(`${req.method} ${p}`)) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ code: 50013, message: 'Missing Permissions' })); }
     const out = respond(req.method, p, clean);
     res.writeHead(out === null ? 204 : 200, out === null ? {} : { 'content-type': 'application/json' }); res.end(out === null ? undefined : JSON.stringify(out));
   });

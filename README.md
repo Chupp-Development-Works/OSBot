@@ -29,7 +29,7 @@ It's one program: the editor, the bot, its data and its token all stay on your o
 
 ## What it does
 
-- Has 240 blocks: 105 ways to start a flow, 105 things to do in Discord, and 30 for logic and data
+- Has 278 blocks: 105 ways to start a flow, 143 things to do in Discord, and 30 for logic and data
 - Starts a flow from commands, buttons, menus, forms, a schedule, or any event that discord.js knows
 - Sends messages, embeds, buttons, menus, forms, polls and layouts
 - Manages members, roles, channels, threads, events, emojis and AutoMod
@@ -248,11 +248,11 @@ Select a start and choose **Test this flow**. It runs with pretend values that y
 | Commands | Slash commands with subcommands and options, right-click menus, suggestions while typing, buttons, menus and forms |
 | Timers | Every so many minutes, or at set times |
 | Events | Messages, reactions, members, channels, roles, voice, scheduled events, payments and more |
-| Messages | Send, reply, edit, delete, pin, react, forward, polls, layouts, and sending as someone else |
+| Messages | Send, reply, search, edit, delete, pin, react, forward, polls, layouts, and sending as someone else |
 | Interactions | Forms, changing the clicked message, suggestions, and waiting for a click or a message |
 | Members and roles | Give and take roles, time out, kick, ban, nicknames, and searching |
-| Channels and threads | Create, change, copy and delete, permissions, invites and forum posts |
-| Server and bot | Emojis, stickers, events, AutoMod, the audit log, and the bot's status and profile |
+| Channels and threads | Create, change, copy and delete, permissions, invites, webhooks and forum posts |
+| Server and bot | Server settings, the welcome screen, templates, emojis, stickers, sounds, events, AutoMod, the audit log, and the bot's status and profile |
 | Logic | If, switch, cooldowns, chance, waiting, loops and functions |
 | Data and tools | Saved values, lists, leaderboards, math, text, time and web requests |
 
@@ -342,6 +342,9 @@ Your bots, password and settings stay the same. OSBot looks for new versions onc
 | "Its commands are on hold" | This bot has commands from another program. Use a new bot, or replace them in **Settings**. |
 | "Something went wrong." in Discord | Open **Runs** and select the run in red. |
 | A channel isn't in the list | The bot can't see it. In Discord, give the bot's role **View Channel** there. |
+| The bot is missing permissions | **Settings** lists them for each server. Open the **Invite** link there and pick the same server again. |
+| A command doesn't show in a normal channel | See if **Settings** marks it **Age-restricted**. Discord only offers those in age-restricted channels. Turn it off on the start block. |
+| "Something went wrong." | If you can manage the server, the bot tells you why, and only you see it. It's also under **Runs**, then **Failed**. |
 | The bot can't give a role | In your server's settings, drag the bot's own role above that role. |
 | A form doesn't open | It has to be the first answer, within 2 seconds. Move slow blocks after the form. |
 | A button does nothing | Its ID has to be the same as in **Button clicked**. **Log** under **Runs** shows the ID that nothing handles. |
@@ -376,7 +379,7 @@ The tests run the real discord.js against a stand-in for Discord. They fail if a
 - **A run stops after 1,000 blocks,** so a loop in the wires can't go on forever.
 - **Up to about 2,500 servers for each bot.** After that, Discord wants bots split up, which OSBot doesn't do yet.
 - **Runs aren't kept** when OSBot restarts.
-- **Not here yet:** recording in voice, flows started by a webhook, collapsible sections and color pickers in layouts, welcome screens, server templates and translated commands.
+- **Not here yet:** recording in voice, flows started by a webhook, collapsible sections and color pickers in layouts, and translated commands.
 
 ## License
 

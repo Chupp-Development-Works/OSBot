@@ -5,6 +5,7 @@ import { BREAK, STOP } from './signals.js';
 import { DryStore, fileIn } from './store.js';
 import { download } from './net.js';
 import * as P from './public.js';
+import { explain } from './permissions.js';
 
 const MAX_STEPS = 1000; // a wire looped back on itself ends here
 const ID = /^(?:<[@#][!&]?)?(\d{15,21})>?$/;
@@ -102,10 +103,11 @@ export class Run {
     } catch (e) {
       if (e === STOP || e === BREAK) { this.step(node, { in: this.mask(cfg), port: null, ms: ms() }); throw e; }
       if (e.handled) throw e; // failed deeper inside a loop body
-      this.step(node, { in: this.mask(cfg), error: e.message, port: 'error', ms: ms() });
-      this.vars.error = { message: e.message, block: def.title };
+      const why = explain(e, node.type, this.client?.guilds.cache.get(this.vars.server?.id)?.members.me);
+      this.step(node, { in: this.mask(cfg), error: why, port: 'error', ms: ms() });
+      this.vars.error = { message: why, block: def.title };
       if (!this.signal.aborted && await this.follow(page, node.id, 'error')) return;
-      throw Object.assign(new Error(`${def.title}: ${e.message}`), { handled: true });
+      throw Object.assign(new Error(`${def.title}: ${why}`), { handled: true });
     }
     const port = res?.port ?? def.ports[0] ?? null;
     if (res && 'result' in res && def.saveAs) this.vars[node.data?.saveAs || def.saveAs] = res.result;
@@ -115,7 +117,7 @@ export class Run {
   /** Stand-in results so a test run can carry on without touching Discord. */
   pretend(def, cfg) {
     const id = '100000000000000000';
-    if (/list|search|members|bans|invites|entries|events|sounds|webhooks|emojis|servers|channels|messages/.test(def.saveAs)) return [];
+    if (/list|search|members|bans|invites|entries|events|sounds|webhooks|emojis|servers|channels|messages|threads|templates|integrations|roles|purchases|rules|stickers|votes/.test(def.saveAs)) return [];
     if (def.saveAs === 'queue') return { now: null, position: 0, tracks: [], length: 0, text: 'The queue is empty' };
     return { id, name: show(cfg.name ?? cfg.title ?? 'example'), mention: `<#${id}>`, content: show(cfg.content), url: 'https://discord.com', author: this.vars.user, user: this.vars.user, values: [], extra: '', code: 'example' };
   }
@@ -225,9 +227,11 @@ export class Run {
       await i.showModal(modal);
     });
   }
+  /** Whoever runs the server also gets the reason, where only they can see it. */
+  excuse(i) { return i.memberPermissions?.has('ManageGuild') && this.record.error ? `Something went wrong.\n${this.mask(this.record.error)}`.slice(0, 1900) : 'Something went wrong.'; }
   async closeOut(i, failed) {
-    if (i.isMessageComponent()) return failed ? i.reply({ content: 'Something went wrong.', flags: MessageFlags.Ephemeral }) : i.deferUpdate();
-    return i.reply({ content: failed ? 'Something went wrong.' : 'Done.', flags: MessageFlags.Ephemeral });
+    if (i.isMessageComponent()) return failed ? i.reply({ content: this.excuse(i), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }) : i.deferUpdate();
+    return i.reply({ content: failed ? this.excuse(i) : 'Done.', allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
   }
   finish() {
     const i = this.interaction; const failed = this.record.status !== 'ok';
@@ -235,7 +239,11 @@ export class Run {
     return this.locked(async () => {
       if (i.isAutocomplete()) { if (!i.responded) await i.respond([]); return; }
       if (!i.deferred && !i.replied) return this.closeOut(i, failed);
-      if (i.deferred && !i.replied && !this.silentAck) return failed ? i.editReply('Something went wrong.') : i.deleteReply();
+      if (i.deferred && !i.replied && !this.silentAck) {
+        if (!failed) return i.deleteReply();
+        const text = this.excuse(i); if (i.ephemeral) return i.editReply({ content: text, allowedMentions: { parse: [] } });
+        await i.editReply('Something went wrong.'); if (text.includes('\n')) await i.followUp({ content: this.mask(this.record.error).slice(0, 1900), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      }
     });
   }
 }

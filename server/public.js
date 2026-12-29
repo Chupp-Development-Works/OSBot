@@ -28,5 +28,6 @@ export const webhook = (w) => w && { id: w.id, name: w.name, channel_id: w.chann
 export const voice = (v) => v && { channel_id: v.channelId, muted: !!v.mute, deafened: !!v.deaf, self_muted: !!v.selfMute, self_deafened: !!v.selfDeaf, streaming: !!v.streaming, camera: !!v.selfVideo };
 export const entitlement = (e) => e && { id: e.id, sku_id: e.skuId, user_id: e.userId, starts: ts(e.startsTimestamp), ends: ts(e.endsTimestamp) };
 export const subscription = (s) => s && { id: s.id, user_id: s.userId, sku_ids: s.skuIds, status: s.status, ends: ts(s.currentPeriodEndTimestamp) };
+export const template = (t) => t && { code: t.code, name: t.name, description: t.description, url: t.url, uses: t.usageCount };
 export const audit = (a) => a && { id: a.id, action: a.action, reason: a.reason, user_id: a.executorId, target_id: a.targetId, changes: a.changes };
 export const list = (c, f) => [...(c?.values?.() ?? c ?? [])].map(f);

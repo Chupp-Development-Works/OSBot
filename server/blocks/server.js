@@ -19,6 +19,9 @@ const when = (v) => { const n = Number(v?.unix ?? v); const d = Number.isFinite(
 const given = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== ''));
 const perms = (v) => show(v).split(/[\s,]+/).filter(Boolean).map((p) => { if (!(p in PermissionFlagsBits)) throw new Error(`"${p}" is not a Discord permission`); return p; });
 
+const KEEP = 'leave as is'; const three = (key, label) => ({ key, label, kind: 'select', options: [KEEP, 'yes', 'no'], default: KEEP }); const said = (v) => (v === KEEP ? undefined : v === 'yes');
+const VERIFY = ['nothing', 'a verified email', '5 minutes on Discord', '10 minutes in the server', 'a verified phone'];
+
 export default [
   A('mem.addRole', 'Give role', 'Members', [who, role, reason], async (c, x) => { await (await x.member(c.user)).roles.add(await x.role(c.role), why(c)); }),
   A('mem.removeRole', 'Take role', 'Members', [who, role, reason], async (c, x) => { await (await x.member(c.user)).roles.remove(await x.role(c.role), why(c)); }),
@@ -34,7 +37,7 @@ export default [
   A('mem.bans', 'Get bans', 'Members', [], async (c, x) => ({ result: P.list(await (await x.guild()).bans.fetch({ limit: 1000 }), (b) => ({ user: P.user(b.user), reason: b.reason ?? null })) }), { saveAs: 'bans' }),
 
   A('role.create', 'Create role', 'Roles', [txt('name', 'Name', need), { key: 'color', label: 'Color', kind: 'color' }, { key: 'hoist', label: 'Show separately', kind: 'bool' }, { key: 'mentionable', label: 'Anyone can mention it', kind: 'bool' }, txt('permissions', 'Permissions', { help: 'Discord names such as ManageMessages, separated by commas.' }), reason], async (c, x) => ({ result: P.role(await (await x.guild()).roles.create({ name: show(c.name), hoist: !!c.hoist, mentionable: !!c.mentionable, permissions: perms(c.permissions), ...(c.color ? { colors: { primaryColor: c.color } } : {}), reason: why(c) })) }), { saveAs: 'role' }),
-  A('role.edit', 'Change role', 'Roles', [role, txt('name', 'New name'), { key: 'color', label: 'Color', kind: 'color' }, reason], async (c, x) => ({ result: P.role(await (await x.role(c.role)).edit({ ...given({ name: c.name }), ...(c.color ? { colors: { primaryColor: c.color } } : {}), reason: why(c) })) }), { saveAs: 'role' }),
+  A('role.edit', 'Change role', 'Roles', [role, txt('name', 'New name'), { key: 'color', label: 'Color', kind: 'color' }, three('hoist', 'Show separately'), three('mentionable', 'Anyone can mention it'), txt('icon', 'Icon address, file or emoji', { help: 'Needs server boosts.' }), reason], async (c, x) => ({ result: P.role(await (await x.role(c.role)).edit({ ...given({ name: c.name, hoist: said(c.hoist), mentionable: said(c.mentionable) }), ...(c.color ? { colors: { primaryColor: c.color } } : {}), ...(c.icon ? (/^\p{Extended_Pictographic}/u.test(show(c.icon)) ? { unicodeEmoji: show(c.icon) } : { icon: (await x.attachment(c.icon)).attachment }) : {}), reason: why(c) })) }), { saveAs: 'role' }),
   A('role.delete', 'Delete role', 'Roles', [role, reason], async (c, x) => { await (await x.role(c.role)).delete(why(c)); }),
   A('role.get', 'Get role', 'Roles', [role], async (c, x) => ({ result: P.role(await x.role(c.role)) }), { saveAs: 'role' }),
 
@@ -67,10 +70,10 @@ export default [
     const tags = show(c.tags).split(',').map((s) => s.trim()).filter(Boolean).map((n) => { const t = f.availableTags.find((y) => y.id === n || y.name.toLowerCase() === n.toLowerCase()); if (!t) throw new Error(`The forum has no tag "${n}"`); return t.id; });
     return { result: P.channel(await f.threads.create({ name: show(c.name).slice(0, 100), message: { content: show(c.content), allowedMentions: { parse: ['users'] } }, appliedTags: tags, autoArchiveDuration: ARCHIVE[c.archive] })) };
   }, { saveAs: 'thread' }),
-  A('thread.edit', 'Change thread', 'Threads', [thread, txt('name', 'New name'), { key: 'state', label: 'State', kind: 'select', options: ['leave as is', 'archive', 'reopen', 'lock', 'unlock', 'archive and lock'], default: 'leave as is' }, reason], async (c, x) => {
+  A('thread.edit', 'Change thread', 'Threads', [thread, txt('name', 'New name'), { key: 'state', label: 'State', kind: 'select', options: ['leave as is', 'archive', 'reopen', 'lock', 'unlock', 'archive and lock'], default: 'leave as is' }, { key: 'slowmode', label: 'Slow mode (seconds)', kind: 'number' }, { ...archive, options: [KEEP, ...Object.keys(ARCHIVE)], default: KEEP }, reason], async (c, x) => {
     const t = await x.channel(c.channel); if (!t.isThread()) throw new Error('That channel is not a thread');
     const state = { archive: { archived: true }, reopen: { archived: false }, lock: { locked: true }, unlock: { locked: false }, 'archive and lock': { archived: true, locked: true } }[c.state] ?? {};
-    await t.edit({ ...given({ name: c.name }), ...state, reason: why(c) });
+    await t.edit({ ...given({ name: c.name, rateLimitPerUser: c.slowmode, autoArchiveDuration: ARCHIVE[c.archive] }), ...state, reason: why(c) });
   }),
   A('thread.add', 'Add to thread', 'Threads', [thread, who], async (c, x) => { await (await x.channel(c.channel)).members.add(x.idOf(c.user)); }),
   A('thread.remove', 'Remove from thread', 'Threads', [thread, who], async (c, x) => { await (await x.channel(c.channel)).members.remove(x.idOf(c.user)); }),
@@ -78,7 +81,10 @@ export default [
   A('thread.leave', 'Bot leaves thread', 'Threads', [thread], async (c, x) => { await (await x.channel(c.channel)).leave(); }),
 
   A('srv.get', 'Get server', 'Server', [], async (c, x) => ({ result: P.server(await x.guild()) }), { saveAs: 'info' }),
-  A('srv.edit', 'Change server', 'Server', [txt('name', 'New name'), txt('icon', 'Icon address or file'), reason], async (c, x) => { await (await x.guild()).edit({ ...given({ name: c.name }), ...(c.icon ? { icon: (await x.attachment(c.icon)).attachment } : {}), reason: why(c) }); }),
+  A('srv.edit', 'Change server', 'Server', [txt('name', 'New name'), txt('icon', 'Icon address or file'), txt('banner', 'Banner address or file'), txt('description', 'Description'), { key: 'verify', label: 'New members need', kind: 'select', options: [KEEP, ...VERIFY], default: KEEP }, { key: 'notify', label: 'Notifications by default', kind: 'select', options: [KEEP, 'all messages', 'only mentions'], default: KEEP }, { key: 'filter', label: 'Check pictures and videos', kind: 'select', options: [KEEP, 'nobody', 'people without a role', 'everyone'], default: KEEP }, { key: 'system', label: 'Channel for system messages', kind: 'channel', of: 'message' }, { key: 'rules', label: 'Rules channel', kind: 'channel', of: 'message' }, { key: 'afk', label: 'AFK channel', kind: 'channel', of: 'voice' }, reason], async (c, x) => {
+    const at = async (v) => (v ? (await x.channel(v)).id : undefined); const pick = (v, l) => (v === KEEP ? undefined : l.indexOf(v)); const pic = async (v) => (v ? (await x.attachment(v)).attachment : undefined);
+    await (await x.guild()).edit({ ...given({ name: c.name, description: c.description, verificationLevel: pick(c.verify, VERIFY), defaultMessageNotifications: pick(c.notify, ['all messages', 'only mentions']), explicitContentFilter: pick(c.filter, ['nobody', 'people without a role', 'everyone']), systemChannel: await at(c.system), rulesChannel: await at(c.rules), afkChannel: await at(c.afk), icon: await pic(c.icon), banner: await pic(c.banner) }), reason: why(c) });
+  }),
   A('srv.audit', 'Get audit log', 'Server', [{ key: 'limit', label: 'How many', kind: 'number', default: 10 }], async (c, x) => ({ result: P.list((await (await x.guild()).fetchAuditLogs({ limit: Math.min(c.limit || 10, 100) })).entries, P.audit) }), { saveAs: 'entries' }),
   A('srv.leave', 'Bot leaves server', 'Server', [], async (c, x) => { await (await x.guild()).leave(); }),
   A('emoji.create', 'Add emoji', 'Server', [txt('name', 'Name', need), txt('image', 'Image address or file', need), reason], async (c, x) => ({ result: P.emoji(await (await x.guild()).emojis.create({ name: show(c.name), attachment: (await x.attachment(c.image)).attachment, reason: why(c) })) }), { saveAs: 'emoji' }),

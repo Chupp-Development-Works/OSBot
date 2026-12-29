@@ -1,5 +1,14 @@
 # Changes
 
+## 0.4.0
+
+- The invite link now asks for everything your blocks need. Before, polls, pins, events, voice status, the audit log and new emoji were refused by Discord. Settings lists what the bot is missing in each server: open the invite link again to add it.
+- When a command fails, people who can manage the server see the reason. Everyone else still sees "Something went wrong."
+- Errors about permissions name the one that's missing.
+- Settings marks commands that are age-restricted or also work in DMs.
+- 38 new blocks: search messages, poll votes, role order and permissions, webhooks, archived threads, forum tags, soundboard sounds, AutoMod changes, the welcome screen, pausing invites, server templates, purchases and more.
+- **Change server**, **Change role** and **Change thread** can set more.
+
 ## 0.3.3
 
 - A new logo: a nut with eyes.

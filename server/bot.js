@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { ApplicationCommandType, ChannelFlags, Client, GatewayIntentBits, Partials } from 'discord.js';
+import { ApplicationCommandType, ChannelFlags, Client, GatewayIntentBits, InteractionContextType, Partials } from 'discord.js';
 import { BLOCKS } from './blocks/index.js';
 import { PRIVILEGED } from './blocks/events.js';
 import { cronMatches } from './blocks/starts.js';
 import { Run, fill, matches, optionValue } from './engine.js';
 import { Store, readJson, writeJson } from './store.js';
 import { Voice } from './voice.js';
+import { bits, lacking, needed, say } from './permissions.js';
 import { checkShape, commands, rejected, validate } from './validate.js';
 import * as P from './public.js';
 
@@ -32,8 +33,9 @@ export class Bot {
   log(text, run) { this.emit('log', { at: Date.now(), text: String(text).slice(0, 2000), run }); }
   setStatus(status, error = null) { this.status = status; this.error = error; this.emit('status', this.summary()); }
   summary() {
-    const u = this.client?.user;
-    return { id: this.id, name: this.settings.name, status: this.status, error: this.error, user: u ? { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id } : this.settings.lastUser ?? null, servers: this.client?.guilds.cache.size ?? 0, hasToken: !!this.token, testServer: this.settings.testServer, autostart: this.settings.autostart, needs: this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]), foreign: this.foreign ?? null, commandState: this.commandState ?? null, since: this.since ?? null, runs: this.count.runs, failed: this.count.failed };
+    const u = this.client?.user; const want = needed(this.used);
+    const short = [...(this.client?.guilds.cache.values() ?? [])].map((g) => ({ server: g.name, names: say(lacking(g.members.me, want)) })).filter((x) => x.names.length);
+    return { id: this.id, name: this.settings.name, status: this.status, error: this.error, user: u ? { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id } : this.settings.lastUser ?? null, servers: this.client?.guilds.cache.size ?? 0, hasToken: !!this.token, testServer: this.settings.testServer, autostart: this.settings.autostart, needs: this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]), foreign: this.foreign ?? null, commandState: this.commandState ?? null, since: this.since ?? null, runs: this.count.runs, failed: this.count.failed, permissions: bits(want), short };
   }
   /** For its card: a small picture of its biggest page. */
   card() {
@@ -60,7 +62,7 @@ export class Bot {
     const flow = checkShape(input); const before = this.intents().join();
     writeJson(path.join(this.dir, 'flow.json'), flow);
     this.flow = flow; this.rev++; this.index();
-    this.emit('flow', { rev: this.rev });
+    this.emit('flow', { rev: this.rev }); this.emit('status', this.summary());
     let sent = 'off';
     if (this.status === 'on') {
       const send = this.intents().join() !== before ? this.stop().then(() => this.start()) : (this.schedule(), this.register());
@@ -94,6 +96,7 @@ export class Bot {
     });
     const events = new Set([...BLOCKS.values()].map((b) => b.event).filter((e) => e && !e.startsWith('voice:')));
     for (const e of events) client.on(e, (...args) => this.dispatch(e, args).catch((err) => this.log(`${e}: ${err.message}`)));
+    for (const e of ['roleUpdate', 'guildMemberUpdate', 'guildCreate', 'guildDelete']) client.on(e, (_, now) => { if (this.status === 'on' && (e !== 'guildMemberUpdate' || now.id === client.user.id)) this.emit('status', this.summary()); });
     client.on('invalidated', () => { this.stop().then(() => this.setStatus('off', 'Discord ended the session. The token may have been reset.')); });
     const ready = new Promise((ok) => client.once('clientReady', ok));
     try { await client.login(this.token); await ready; } catch (e) {
@@ -131,7 +134,7 @@ export class Bot {
     if (this.status !== 'on') return; const client = this.client; const me = client.user.id;
     const built = commands(this.flow); let { list } = built; const app = client.application; const target = this.settings.testServer || 'global'; const guildId = target === 'global' ? undefined : target;
     const skipped = built.issues.filter((i) => i.level === 'error').map((i) => ({ name: this.flow.pages.find((p) => p.id === i.page)?.nodes.find((n) => n.id === i.node)?.data.name || 'No name', reason: i.message }));
-    const done = (bad, at = Date.now()) => { this.commandState = { live: list.map((c) => (c.type === ApplicationCommandType.ChatInput ? `/${c.name}` : c.name)), bad: [...skipped, ...bad], at, where: guildId ? client.guilds.cache.get(guildId)?.name ?? 'the test server' : null }; this.emit('status', this.summary()); };
+    const done = (bad, at = Date.now()) => { this.commandState = { live: list.map((c) => ({ name: c.type === ApplicationCommandType.ChatInput ? `/${c.name}` : c.name, adult: c.nsfw, dms: c.contexts.includes(InteractionContextType.BotDM) })), bad: [...skipped, ...bad], at, where: guildId ? client.guilds.cache.get(guildId)?.name ?? 'the test server' : null }; this.emit('status', this.summary()); };
     const hash = crypto.createHash('sha256').update(JSON.stringify([me, target, list], (_, v) => (typeof v === 'bigint' ? String(v) : v))).digest('hex');
     if (hash === this.settings.commandHash && !again) return done([], this.commandState?.at ?? this.settings.commandsAt ?? Date.now());
     if (!this.settings.ownsCommands?.includes(`${me}:${target}`)) {
