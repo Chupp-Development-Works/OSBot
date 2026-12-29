@@ -6,7 +6,7 @@ A Discord bot builder that you run yourself. You draw your bot as blocks joined 
 
 It's one program: the editor, the bot, its data and its token all stay on your own machine. You can make as many bots as you like, and choose who may work on them.
 
-![The editor, with a ticket flow and the wires of a test run lit up](docs/editor.png)
+![A /hello command, built from an empty page: add a start, pull a wire to a reply, pick a value, save, and watch it run](docs/demo.gif)
 
 ## Contents
 
