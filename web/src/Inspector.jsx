@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useEditor } from './context.js';
 import Place from './Place.jsx';
+import { Icon } from './icons.jsx';
 import { isShown, sample, tone, valuesAt } from './api.js';
 
 function Field({ field, value, onChange, row, at }) {
@@ -23,7 +24,7 @@ function ListField({ field, value, onChange, at }) {
     <button type="button" className="add" onClick={() => onChange([...rows, {}])}>Add</button></fieldset>;
 }
 
-export default function Inspector({ page, node, onChange, onTest, onDelete, onDuplicate }) {
+export default function Inspector({ page, node, onChange, onTest, onDelete, onDuplicate, onClose }) {
   const { blocks, issues, trace } = useEditor(); const last = useRef(null); const [test, setTest] = useState(null); const def = blocks.get(node.data.block); const f = node.data.f;
   if (!def) return <div className="scroll pad"><h2>Unknown block</h2><p>This version of OSBot does not have "{node.data.block}". Delete it or update OSBot.</p><button className="danger" onClick={onDelete}>Delete block</button></div>;
   const set = (k, v) => onChange({ ...f, [k]: v }); const values = def.kind === 'trigger' ? [] : valuesAt(page, node.id, blocks); const problem = issues.get(node.id); const step = trace?.nodes.get(node.id);
@@ -35,7 +36,7 @@ export default function Inspector({ page, node, onChange, onTest, onDelete, onDu
   const shown = def.fields.filter((x) => isShown(x, f, def.fields)); const groups = [...new Set(shown.map((x) => x.group).filter(Boolean))]; const filled = (g) => shown.some((x) => x.group === g && (Array.isArray(f[x.key]) ? f[x.key].length : f[x.key]));
   const draw = (x) => <Field key={x.key} at={{ page, node: node.id }} field={x} value={f[x.key]} onChange={(v) => set(x.key, v)} />;
   return <div className="scroll pad" onFocus={(e) => { const place = e.target.closest('.place'); if (place) last.current = place; else if (e.target.matches('textarea, input:not([type=checkbox]):not([type=color]):not([type=search])')) last.current = e.target; }}>
-    <h2 className={`head ${tone(def)}`}>{def.title}</h2>{def.help && <p className="quiet">{def.help}</p>}{problem && <p className={problem.level === 'error' ? 'bad' : 'warn'}>{problem.message}</p>}
+    <header className={`head ${tone(def)}`}><span className="tile"><Icon of={def.category} /></span><h2>{def.title}</h2><button className="x" aria-label="Close" onClick={onClose}><Icon of="close" /></button></header>{def.help && <p className="quiet">{def.help}</p>}{problem && <p className={problem.level === 'error' ? 'bad' : 'warn'}>{problem.message}</p>}
     {step && <details className="seen" open><summary>What happened in this run</summary>{step.error && <p className="bad">{step.error}</p>}{step.in && <><h3>Went in</h3><pre>{JSON.stringify(step.in, null, 2)}</pre></>}{step.out != null && <><h3>Came out</h3><pre>{JSON.stringify(step.out, null, 2)}</pre></>}</details>}
     {def.kind === 'trigger' && (test === null ? <button className="wide" onClick={() => setTest(JSON.stringify(sample(def, f), null, 2))}>Test this flow</button> : <div className="test"><label htmlFor="sample">Pretend this happened</label><textarea id="sample" rows={9} spellCheck={false} value={test} onChange={(e) => setTest(e.target.value)} /><small>A test sends nothing to Discord and saves no data. Web requests that only read do run.</small><div className="acts"><button className="go" onClick={() => onTest(test)}>Run test</button><button onClick={() => setTest(null)}>Close</button></div></div>)}
     {shown.filter((x) => !x.group).map(draw)}

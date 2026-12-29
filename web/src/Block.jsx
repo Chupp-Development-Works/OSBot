@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { BaseEdge, Handle, Position, getBezierPath } from '@xyflow/react';
 import { useEditor } from './context.js';
+import { Icon } from './icons.jsx';
 import { portLabel, portsOf, tone } from './api.js';
 
 /** The one line that tells blocks of the same kind apart. */
@@ -24,12 +25,10 @@ export const Block = memo(function Block({ id, data, selected }) {
   const empty = def.fields.some((x) => x.required && x.kind !== 'list' && x.default === undefined && !f[x.key]);
   return <div className={`block ${tone(def)}${selected ? ' on' : ''}${step ? ` ran ${step.error ? 'broke' : ''}` : ''}`}>
     {def.kind !== 'trigger' && <Handle type="target" position={Position.Left} />}
-    <header>{def.title}{problem && <span className={`flag ${problem.level}`} title={problem.message}>!</span>}{step && <span className="took">{step.times > 1 ? `${step.times}×` : step.ms >= 1 ? `${Math.round(step.ms)} ms` : '✓'}</span>}</header>
-    {(line || empty) && <p>{line || <em>Not filled in</em>}</p>}
-    {(ports.length > 0 || def.canFail) && <ul>
-      {ports.map((p) => <li key={p} className={ports.length === 1 ? 'only' : ''}>{ports.length > 1 && portLabel(p, f)}<Handle type="source" position={Position.Right} id={p} /></li>)}
-      {def.canFail && <li className="err">if it fails<Handle type="source" position={Position.Right} id="error" /></li>}
-    </ul>}
+    <div className="face1"><span className="tile"><Icon of={def.category} /></span><div><b>{def.title}</b>{(line || empty) && <p>{line || <em>Not filled in</em>}</p>}</div>
+      {problem && <span className={`flag ${problem.level}`} title={problem.message}>!</span>}{step && <span className="took">{step.times > 1 ? `${step.times}×` : step.ms >= 1 ? `${Math.round(step.ms)} ms` : '✓'}</span>}</div>
+    {ports.length === 1 && <Handle type="source" position={Position.Right} id={ports[0]} />}
+    {(ports.length > 1 || def.canFail) && <ul>{ports.length > 1 && ports.map((p) => <li key={p}>{portLabel(p, f)}<Handle type="source" position={Position.Right} id={p} /></li>)}{def.canFail && <li className="err">if it fails<Handle type="source" position={Position.Right} id="error" /></li>}</ul>}
   </div>;
 });
 

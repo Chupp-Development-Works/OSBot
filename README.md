@@ -38,7 +38,7 @@ It's one program: the editor, the bot, its data and its token all stay on your o
 - Lights up the wires that a run went through, and shows what went in and out of every block
 - Tests a flow without sending anything to Discord
 - Answers Discord in time by itself when a flow is slow
-- Shows all your bots on one page, to start, stop, copy and delete
+- Shows all your bots on one page, to start, stop, restart, copy and delete
 - Lets people sign in with Cloudflare, Google, Discord or a password, and you choose who
 - Comes with working examples: XP with a leaderboard, tickets, dice and a voice player
 
@@ -93,7 +93,7 @@ It makes a password, prints the address to open, and starts by itself with the s
 2. Open **Bot**, select **Reset Token**, and copy the token. Anyone who has it can control your bot, so don't share it.
 3. On the same page, turn on **Message Content Intent**. The XP example needs it.
 4. In OSBot, open your bot, then **Settings**. Paste the token, and select **Save settings**.
-5. Select **Start bot**. It says **Online** when it's connected.
+5. Select **Start**. It says **Online** when it's connected.
 6. Open **Settings** again and select the **Invite** link to add the bot to your server.
 
 ### First steps
@@ -106,18 +106,18 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 ## Your bots
 
-The first page shows all your bots, with a small picture of their blocks and whether they're online. Select one to open it. The OSBot logo brings you back.
+The first page shows all your bots, with a small picture of their blocks, whether they're online, and how many flows ran since they started. The list on the left narrows it down to the ones that are online or stopped. Select a bot to open it. The OSBot logo brings you back.
 
 ![The page with all your bots](docs/bots.png)
 
 - **New bot** starts with the examples or an empty page. Each one needs [its own bot in Discord](#make-the-bot-in-discord), with its own token.
-- **Start** and **Stop** work right on the card.
+- **Start**, **Stop** and **Restart** work right on the card, and at the top left when you've opened the bot.
 - Under the three dots, **Make a copy** takes the flows and files along. The token, secrets and saved data stay behind.
-- **Delete** moves a bot to **Deleted** at the bottom of the page. You can put it back from there, or delete it for good.
+- **Delete** moves a bot to **Deleted** on the left. You can put it back from there, or delete it for good.
 
 ## Sign-in
 
-Your account is at the top right, and its picture shows how you signed in. Select it, then **Sign-in settings**. Each way to sign in has its own switch, and you can use several at once. OSBot won't let you switch off the one you're signed in with until you've signed in another way, so you can't lock yourself out.
+Your account is at the bottom left, or at the top right on a phone, and its picture shows how you signed in. Select it, then **Sign-in settings**. Each way to sign in has its own switch, and you can use several at once. OSBot won't let you switch off the one you're signed in with until you've signed in another way, so you can't lock yourself out.
 
 ![Sign-in settings, with switches for Cloudflare, Google, Discord and a password](docs/sign-in.png)
 
@@ -185,7 +185,9 @@ After a restart or an update, the bots that were running come back by themselves
 
 ## Build a flow
 
-1. Drag a start from the left, such as **Slash command**, and fill it in on the right.
+A bot has four pages, on the left: **Flow**, **Data**, **Runs** and **Settings**. On a phone they're at the bottom.
+
+1. Drag a start from **Blocks**, such as **Slash command**, and fill it in on the right. The **Blocks** button hides the list when you want more room.
 2. Pull a wire out of its right side and let go in empty space. Pick the next block.
 3. Press **Save**. On a running bot, the change works right away, and OSBot says how many commands are live in Discord. For a new command, restart Discord with Ctrl+R if you don't see it.
 
@@ -200,7 +202,7 @@ A block with several ways out, such as **If**, has a wire for each. If two wires
 | Delete | Remove what's selected |
 | Shift and drag | Select several blocks |
 
-On a Mac, use Cmd. On a phone, use **Add block** and **Edit block** at the bottom.
+On a Mac, use Cmd. On a phone, tap **Blocks** to add one, and tap a block to fill it in.
 
 Channels and roles are listed by name while the bot is online. **From this flow** at the top has the ones your flow already knows, such as where a command was used or a channel it just made. Channels that the bot can't see in Discord aren't in the list.
 
@@ -233,7 +235,7 @@ Nearly every block has an **if it fails** wire. Join it to something that helps,
 
 Select a start and choose **Test this flow**. It runs with pretend values that you can change. Nothing is sent to Discord and no data is saved. A **Web request** that only reads is really sent.
 
-**Runs** has the last 50, also the real ones. Select one to see the way it went, then select a step to see what went in and came out.
+**Runs** has the last 50, also the real ones. Select one to see its steps, then a step to see what went in and came out. **Show on the flow** lights up the way it went.
 
 ![A test run, with what went into the Create channel block and what came out](docs/run.png)
 
@@ -268,7 +270,7 @@ Buttons and forms find their flow by ID. Give the button the ID `close`, and add
 | `channel` | A counter for one channel |
 | `global` | One value for the whole bot |
 
-The **Data** tab shows everything that's saved, and changes appear there as they happen. Select a value to edit it. If the bot changed it while you were typing, OSBot tells you instead of overwriting it.
+The **Data** page shows everything that's saved, and changes appear there as they happen. Select a value to edit it. If the bot changed it while you were typing, OSBot tells you instead of overwriting it.
 
 ## Voice
 

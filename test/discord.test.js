@@ -98,3 +98,9 @@ test('bots that were running come back after a restart', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'osbot-r-')); const open = () => createApp({ dataDir, env: { OSBOT_PASSWORD: 'x' } }); const shut = (a) => a.close();
   let app = await open(); let b = app.bots.get('main'); b.private.token = 'MTIz.abc.def'; b.savePrivate(); await b.start(); await shut(app); app = await open(); b = app.bots.get('main'); await until(() => b.status === 'on', 'the bot to come back'); b.saveSettings({ running: false }); await shut(app); app = await open(); await new Promise((r) => setTimeout(r, 150)); assert.equal(app.bots.get('main').status, 'off', 'it was stopped on purpose'); await shut(app); fs.rmSync(dataDir, { recursive: true });
 });
+test('restart reconnects, and the bot still counts as running', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'osbot-r2-')); const app = await createApp({ dataDir, env: { OSBOT_PASSWORD: 'x' } }); await new Promise((ok) => app.server.listen(0, '127.0.0.1', ok)); const at = `http://127.0.0.1:${app.server.address().port}/api`;
+  const send = (p, body, cookie = '') => fetch(at + p, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) }); const cookie = (await send('/session', { password: 'x' })).headers.get('set-cookie').split(';')[0];
+  const b = app.bots.get('main'); b.private.token = 'MTIz.abc.def'; b.savePrivate(); await b.start(); const was = b.client;
+  const r = await send('/bots/main/restart', {}, cookie); assert.equal(r.status, 200); assert.equal((await r.json()).status, 'on'); assert.notEqual(b.client, was); assert.equal(b.settings.running, true); await app.close(); fs.rmSync(dataDir, { recursive: true });
+});

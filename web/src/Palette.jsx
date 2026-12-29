@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useEditor } from './context.js';
 import { tone } from './api.js';
+import { Icon } from './icons.jsx';
 
 const TABS = [['trigger', 'Starts'], ['action', 'Actions'], ['logic', 'Logic']];
 const tabOf = (b) => (b.kind === 'data' ? 'logic' : b.kind);
@@ -22,7 +23,7 @@ export default function Palette({ onPick, onlyBlocks = false, autoFocus = false 
     {!q && <div className="tabs" role="tablist">{TABS.filter(([k]) => !(onlyBlocks && k === 'trigger')).map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>)}</div>}
     <div className="scroll">
       {groups.map(([name, list]) => <details key={`${tab}${name}`} open={!!q || groups.length < 4 || name === groups[0][0]}><summary>{name}<small>{list.length}</small></summary>
-        {list.map((b) => <button key={b.type} className={`pick ${tone(b)}`} draggable onDragStart={(e) => { e.dataTransfer.setData('osbot/block', b.type); e.dataTransfer.effectAllowed = 'copy'; }} onClick={() => onPick(b.type)} title={b.help}>{b.title}</button>)}</details>)}
+        {list.map((b) => <button key={b.type} className={`pick ${tone(b)}`} draggable onDragStart={(e) => { e.dataTransfer.setData('osbot/block', b.type); e.dataTransfer.effectAllowed = 'copy'; }} onClick={() => onPick(b.type)} title={b.help}><span className="tile"><Icon of={b.category} /></span>{b.title}</button>)}</details>)}
       {!groups.length && <p className="quiet">No block matches "{q}".</p>}
     </div></div>;
 }

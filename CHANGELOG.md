@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.0
+
+- A new look for the whole manager, with a menu on the left. On a phone it's at the bottom.
+- Data, Runs and Settings each have a page of their own, so the flow has more room.
+- **Restart**, next to **Start** and **Stop**, on every bot's card and inside the bot.
+- Bot cards show how many flows ran since the start, and how many failed.
+- Blocks have icons, and there are buttons for undo and redo.
+- A run shows every step with what went in and came out. You can look at only the failed ones.
+
 ## 0.2.3
 
 - Bots that were running come back by themselves after an update or a restart.

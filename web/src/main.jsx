@@ -6,7 +6,7 @@ import './style.css';
 import { api, get } from './api.js';
 import App from './App.jsx';
 import Home from './Home.jsx';
-import { Face, Mark, WAYS, go, nav } from './ui.jsx';
+import { Face, Mark, WAYS, go, nav, stays } from './ui.jsx';
 
 const PROBLEMS = { not_allowed: "That account isn't on the list of people who may sign in.", expired: 'That took too long, or was started in another browser. Try again.', cancelled: 'The sign-in was cancelled.', refused: 'The sign-in was refused. Check the client ID, the client secret and the redirect address in Sign-in settings.', unreachable: "The sign-in service can't be reached. Try again in a moment.", off: 'That way to sign in is switched off.' };
 const Frame = ({ children }) => <main className="login"><svg className="loginwire" viewBox="0 0 1200 600" preserveAspectRatio="none" aria-hidden="true"><path d="M-10 140H220C480 140 330 470 600 470S800 200 1210 200" /></svg><div className="box"><Mark />{children}</div></main>;
@@ -33,10 +33,10 @@ function Invite({ token, onIn }) {
 function Root() {
   const [me, setMe] = useState(null); const [down, setDown] = useState(false); const [path, setPath] = useState(location.pathname); const here = useRef(location.pathname);
   const check = useCallback(() => get('me').then((m) => { setMe(m); setDown(false); if (m.person && location.pathname === '/sign-in') history.replaceState(null, '', '/'); here.current = location.pathname; setPath(location.pathname); }, () => setDown(true)), []);
-  useEffect(() => { check(); const f = () => { const to = location.pathname; if (nav.check && to !== here.current && !nav.check(() => go(to, true))) return history.pushState(null, '', here.current); here.current = to; setPath(to); }; addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, [check]);
+  useEffect(() => { check(); const f = () => { const to = location.pathname; if (nav.check && !stays(to) && to !== here.current && !nav.check(() => go(to, true))) return history.pushState(null, '', here.current); here.current = to; setPath(to); }; addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, [check]);
   if (down) return <Frame><h1>OSBot is not answering</h1><p>Check that it is running, then try again.</p><button className="go" onClick={check}>Try again</button></Frame>;
   if (!me) return null; const token = path.match(/^\/invite\/([0-9a-f]{64})$/)?.[1]; if (token) return <Invite token={token} onIn={check} />;
-  if (!me.person) return <Login me={me} onIn={check} />; const id = path.match(/^\/bots\/([a-z0-9-]+)\/?$/)?.[1];
-  return id ? <ReactFlowProvider key={id}><App id={id} me={me} onOut={check} /></ReactFlowProvider> : <Home me={me} onOut={check} />;
+  if (!me.person) return <Login me={me} onIn={check} />; const [, id, view] = path.match(/^\/bots\/([a-z0-9-]+)(?:\/(data|runs|settings))?\/?$/) ?? [];
+  return id ? <ReactFlowProvider key={id}><App id={id} view={view ?? 'flow'} me={me} onOut={check} /></ReactFlowProvider> : <Home me={me} onOut={check} />;
 }
 createRoot(document.getElementById('root')).render(<Root />);

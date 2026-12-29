@@ -104,6 +104,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR ?? path.join(RO
     ['DELETE', 'bots/:bot/secrets/:name', (b, p) => { delete b.secrets[p.name]; b.savePrivate(); return Object.keys(b.secrets); }],
     ['POST', 'bots/:bot/start', async (b) => { clearTimeout(b.retry); await b.start(); return b.summary(); }],
     ['POST', 'bots/:bot/stop', async (b) => { clearTimeout(b.retry); b.saveSettings({ running: false }); await b.stop(); return b.summary(); }],
+    ['POST', 'bots/:bot/restart', async (b) => { clearTimeout(b.retry); await b.stop(); await b.start(); return b.summary(); }],
     ['POST', 'bots/:bot/commands', async (b) => { if (b.status !== 'on') throw fail(400, 'Start the bot first'); await b.register(true); return b.summary(); }],
     ['POST', 'bots/:bot/test', async (b, _, req) => { const { page, node, vars } = await json(req); if (!vars || typeof vars !== 'object' || Array.isArray(vars)) throw fail(400, 'Sample values must be an object'); return { run: await b.test(page, node, vars) }; }],
     ['GET', 'bots/:bot/runs', (b) => b.runs],

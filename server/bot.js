@@ -17,7 +17,7 @@ const KEEP_RUNS = 50; const MAX_ACTIVE = 200;
 /** A bot is one folder: flow.json, data.db, files/, plus settings and secrets that are never exported. */
 export class Bot {
   constructor(id, dir, broadcast) {
-    Object.assign(this, { id, dir, broadcast, client: null, status: 'off', error: null, runs: [], active: new Set(), waiters: new Set(), triggers: [], timers: [] });
+    Object.assign(this, { id, dir, broadcast, client: null, status: 'off', error: null, runs: [], active: new Set(), waiters: new Set(), triggers: [], timers: [], count: { runs: 0, failed: 0 } });
     this.filesDir = path.join(dir, 'files'); fs.mkdirSync(this.filesDir, { recursive: true });
     this.settings = readJson(path.join(dir, 'settings.json'), { name: id, testServer: '', autostart: false });
     this.private = readJson(path.join(dir, 'secrets.json'), { token: '', values: {} });
@@ -33,7 +33,7 @@ export class Bot {
   setStatus(status, error = null) { this.status = status; this.error = error; this.emit('status', this.summary()); }
   summary() {
     const u = this.client?.user;
-    return { id: this.id, name: this.settings.name, status: this.status, error: this.error, user: u ? { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id } : this.settings.lastUser ?? null, servers: this.client?.guilds.cache.size ?? 0, hasToken: !!this.token, testServer: this.settings.testServer, autostart: this.settings.autostart, needs: this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]), foreign: this.foreign ?? null, commandState: this.commandState ?? null };
+    return { id: this.id, name: this.settings.name, status: this.status, error: this.error, user: u ? { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id } : this.settings.lastUser ?? null, servers: this.client?.guilds.cache.size ?? 0, hasToken: !!this.token, testServer: this.settings.testServer, autostart: this.settings.autostart, needs: this.intents().filter((i) => PRIVILEGED.includes(i)).map((i) => PRIVILEGED_NAMES[i]), foreign: this.foreign ?? null, commandState: this.commandState ?? null, since: this.since ?? null, runs: this.count.runs, failed: this.count.failed };
   }
   /** For its card: a small picture of its biggest page. */
   card() {
@@ -67,7 +67,7 @@ export class Bot {
       const work = send.then(() => 'sent', (e) => { this.log(`Commands were not updated: ${e.message}`); return 'failed'; });
       sent = await Promise.race([work, new Promise((ok) => setTimeout(ok, 5000, 'sending').unref())]); // Discord can make us wait, a save shouldn't
     }
-    return { rev: this.rev, issues: validate(flow), sent, commandState: this.commandState ?? null };
+    return { rev: this.rev, issues: validate(flow), sent, commandState: this.commandState ?? null, since: this.since ?? null, runs: this.count.runs, failed: this.count.failed };
   }
   repliesPrivately(page, from) {
     const seen = new Set(); const queue = [from];
@@ -105,6 +105,7 @@ export class Bot {
     }
     if (this.client !== client) return void client.destroy();
     const u = client.user; this.settings.lastUser = { name: u.displayName, avatar: u.displayAvatarURL({ size: 128 }), id: u.id };
+    this.since = Date.now(); this.count = { runs: 0, failed: 0 };
     this.saveSettings({ running: true }); this.setStatus('on'); this.schedule();
     if (this.intents().join() !== listens.join()) { await this.stop(); return this.start(); } // saved while it was connecting
     await this.register().catch((e) => this.log(`Commands were not updated: ${e.message}`));
@@ -112,7 +113,7 @@ export class Bot {
   async stop() {
     for (const t of this.timers) clearInterval(t); this.timers = [];
     for (const r of [...this.active]) r.abort.abort();
-    this.voice.close();
+    this.voice.close(); this.since = null;
     const c = this.client; this.client = null; this.setStatus('off');
     await c?.destroy();
   }
@@ -154,7 +155,7 @@ export class Bot {
     if (this.active.size >= MAX_ACTIVE) { this.log(`Skipped "${t.def.title}": ${MAX_ACTIVE} runs are already going`); return null; }
     const run = new Run(this, { page: t.page, node: t.node, vars, ...more });
     this.active.add(run); this.runs.unshift(run.record); this.runs.length = Math.min(this.runs.length, KEEP_RUNS);
-    const done = run.go().finally(() => this.active.delete(run));
+    const done = run.go().finally(() => this.active.delete(run)); if (!run.dry) done.then((r) => { this.count.runs++; if (r.status === 'failed') this.count.failed++; }, () => {});
     done.catch((e) => this.log(e.message));
     return { record: run.record, done };
   }

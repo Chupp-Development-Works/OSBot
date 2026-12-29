@@ -6,7 +6,8 @@ import Palette from './Palette.jsx';
 import Inspector from './Inspector.jsx';
 import { DataPanel, RunsPanel, Settings } from './Panels.jsx';
 import { api, get, toCanvas, toFlow, uid } from './api.js';
-import { Choose, Mark, Sure, go, nav } from './ui.jsx';
+import { Choose, Power, Shell, Sure, go, nav } from './ui.jsx';
+import { Icon } from './icons.jsx';
 import Account from './Account.jsx';
 
 /** Names a page, right under its tab. The same form makes a new one. */
@@ -28,11 +29,12 @@ function traceOf(run, page) {
   return { nodes, edges: new Set(page.edges.filter((e) => nodes.has(e.target) && (ports.has(`${e.source}>${e.sourceHandle}`) || (e.sourceHandle === 'each' && nodes.has(e.source)))).map((e) => e.id)) };
 }
 
-export default function App({ id: botId, me, onOut }) {
+export default function App({ id: botId, view, me, onOut }) {
+  const base = `/bots/${botId}`; const to = (v) => go(v === 'flow' ? base : `${base}/${v}`);
   const [cat, setCat] = useState(null); const [bots, setBots] = useState([]); const [detail, setDetailRaw] = useState(null);
   const [pages, setPages] = useState(null); const [pageId, setPageId] = useState(null); const [rev, setRev] = useState(0); const [saved, setSaved] = useState(null); const [issueList, setIssues] = useState([]);
   const [runs, setRuns] = useState([]); const [logs, setLogs] = useState([]); const [pickedRun, setPickedRun] = useState(null); const [live, setLive] = useState(null); const [places, setPlaces] = useState([]); const [change, setChange] = useState(null);
-  const [tab, setTab] = useState('block'); const [settings, setSettings] = useState(location.hash === '#settings'); const [quick, setQuick] = useState(null); const [note, setNote] = useState(null); const [stale, setStale] = useState(false); const [drawer, setDrawer] = useState(null); const [offline, setOffline] = useState(false); const [naming, setNaming] = useState(null); const [pending, setPending] = useState(null);
+  const [busy, setBusy] = useState(false); const [shelf, setShelf] = useState(() => { try { return localStorage.osbotShelf !== 'shut'; } catch { return true; } }); const [quick, setQuick] = useState(null); const [note, setNote] = useState(null); const [stale, setStale] = useState(false); const [drawer, setDrawer] = useState(null); const [offline, setOffline] = useState(false); const [naming, setNaming] = useState(null); const [pending, setPending] = useState(null);
   const flow = useReactFlow(); const past = useRef([]); const future = useRef([]); const stamp = useRef({}); const clip = useRef(null); const wrap = useRef(null); const now = useRef({}); const liveTimer = useRef(0);
   const blocks = useMemo(() => new Map((cat?.blocks ?? []).map((b) => [b.type, b])), [cat]);
   const page = pages?.find((p) => p.id === pageId) ?? pages?.[0]; const bot = bots.find((b) => b.id === botId); const body = useMemo(() => pages && JSON.stringify(toFlow(pages)), [pages]); const dirty = body !== saved;
@@ -46,7 +48,7 @@ export default function App({ id: botId, me, onOut }) {
     setDetailRaw(d); document.title = `${d.name} - OSBot`; setPages(p); setPageId((was) => (p.some((x) => x.id === was) ? was : p[0].id)); setRev(d.rev); setSaved(JSON.stringify(toFlow(p))); setIssues(d.issues); setStale(false); setPickedRun(null); setLive(null); setLogs([]);
     get(`bots/${id}/runs`).then(setRuns); get(`bots/${id}/places`).then(setPlaces);
   }, []);
-  useEffect(() => { (async () => { try { const [c, b] = await Promise.all([get('blocks'), get('bots')]); setCat(c); setBots(b.bots); await open(botId); if (location.hash) history.replaceState(null, '', location.pathname); } catch (e) { if (e.status === 401) onOut(); else if (e.status === 404) go('/', true); else say(e.message, 'bad'); } })(); }, [botId, open, onOut, say]);
+  useEffect(() => { (async () => { try { const [c, b] = await Promise.all([get('blocks'), get('bots')]); setCat(c); setBots(b.bots); await open(botId); } catch (e) { if (e.status === 401) onOut(); else if (e.status === 404) go('/', true); else say(e.message, 'bad'); } })(); }, [botId, open, onOut, say]);
   useEffect(() => { // live feed
     const es = new EventSource('/api/events'); let dropped = false;
     es.onerror = () => { dropped = true; setOffline(true); if (es.readyState === 2) onOut(); };
@@ -64,7 +66,7 @@ export default function App({ id: botId, me, onOut }) {
   useEffect(() => { const f = (e) => { if (now.current.dirty) e.preventDefault(); }; addEventListener('beforeunload', f); return () => removeEventListener('beforeunload', f); }, []);
 
   // Leaving with unsaved work asks at the top of the editor first.
-  useEffect(() => { nav.check = (then) => { if (!now.current.dirty) return true; setPending(() => then); return false; }; return () => { nav.check = null; }; }, []);
+  useEffect(() => { nav.check = (then) => { if (!now.current.dirty) return true; setPending(() => then); return false; }; nav.base = `/bots/${now.current.botId}`; return () => { nav.check = null; }; }, []);
   const leaving = useCallback((then) => { if (nav.check?.(then) !== false) then(); }, []);
 
   // ---- editing. Snapshots share unchanged objects, so keeping 100 is cheap.
@@ -74,7 +76,7 @@ export default function App({ id: botId, me, onOut }) {
   const add = useCallback((type, position, from) => {
     commit(); const id = uid(); const def = blocks.get(type); const links = from && def.kind !== 'trigger';
     edit((p) => ({ nodes: [...p.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), { id, type: 'block', position, selected: true, data: { block: type, f: {} } }], edges: links ? [...p.edges, { id: uid(), type: 'wire', source: from.node, sourceHandle: from.port, target: id }] : p.edges }));
-    setTab('block'); setPickedRun(null); setQuick(null); setDrawer((d) => (d === 'blocks' ? 'side' : d));
+    setPickedRun(null); setQuick(null); setDrawer(null);
   }, [blocks, commit, edit]);
   const addHere = (type) => { const r = wrap.current.getBoundingClientRect(); const sel = page.nodes.filter((n) => n.selected); const one = sel.length === 1 && blocks.get(sel[0].data.block); const def = blocks.get(type);
     if (one && def.kind !== 'trigger') { const port = one.ports[0] && !one.dynamicPorts ? one.ports[0] : null; const free = port && !page.edges.some((e) => e.source === sel[0].id && e.sourceHandle === port); add(type, { x: sel[0].position.x + 300, y: sel[0].position.y + (free ? 0 : 130) }, free ? { node: sel[0].id, port } : null); } else { const n = page.nodes.length % 6; const at = flow.screenToFlowPosition({ x: r.x + r.width / 2 - 100, y: r.y + r.height / 3 }); add(type, { x: at.x + n * 16, y: at.y + n * 16 }); } };
@@ -88,19 +90,29 @@ export default function App({ id: botId, me, onOut }) {
     try { const x = await api('PUT', `bots/${id}/flow`, { flow: f, rev: r }); now.current.rev = x.rev; setRev(x.rev); setSaved(JSON.stringify(f)); setIssues(x.issues); const bad = x.issues.filter((i) => i.level === 'error').length; const live = x.commandState?.live.length ?? 0; const left = x.commandState?.bad.length ?? 0;
       if (x.sent === 'off') say(bad ? `Saved. ${bad} ${bad === 1 ? 'block needs' : 'blocks need'} fixing.` : 'Saved. Start the bot to use it.'); else if (x.sent === 'sending') say('Saved. Discord is still taking in the commands.'); else if (x.sent === 'failed') say("Saved, but Discord didn't take the commands. See Settings.", 'bad'); else say(`Saved. ${live} ${live === 1 ? 'command is' : 'commands are'} live in Discord${left ? `, ${left} left out` : ''}.`, left ? 'bad' : 'ok'); return true; } catch (e) { if (e.status === 409) setStale(true); if (e.status === 401) say('You were signed out. Sign in again in another tab, then save.', 'bad'); else say(e.message, 'bad'); return false; }
   }, [say]);
-  const power = async () => { try { if (bot.status !== 'off') putBot(await api('POST', `bots/${botId}/stop`)); else { if (!bot.hasToken) return setSettings(true); if (dirty && !(await save())) return; putBot(await api('POST', `bots/${botId}/start`)); } } catch (e) { say(e.message, 'bad'); } };
-  const test = async (node, text) => { let vars; try { vars = JSON.parse(text); } catch { return say('The sample is not valid JSON', 'bad'); } if (dirty && !(await save())) return; try { const { run } = await api('POST', `bots/${botId}/test`, { page: page.id, node: node.id, vars }); setTab('runs'); setPickedRun(run); } catch (e) { say(e.message, 'bad'); } };
+  const power = async (what) => {
+    if (what === 'start' && !bot.hasToken) { to('settings'); return say('Add the bot token first', 'bad'); }
+    if (what === 'start' && dirty && !(await save())) return;
+    setBusy(true); try { putBot(await api('POST', `bots/${botId}/${what}`)); say({ start: 'Started', stop: 'Stopped', restart: 'Restarted' }[what]); } catch (e) { say(e.message, 'bad'); } setBusy(false);
+  };
+  const test = async (node, text) => { let vars; try { vars = JSON.parse(text); } catch { return say('The sample is not valid JSON', 'bad'); } if (dirty && !(await save())) return; try { const { run } = await api('POST', `bots/${botId}/test`, { page: page.id, node: node.id, vars }); setPickedRun(run); } catch (e) { say(e.message, 'bad'); } };
 
+  const unpick = useCallback(() => edit((p) => ({ nodes: p.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)) })), [edit]);
+  const pick = (id) => edit((p) => ({ nodes: p.nodes.map((n) => ({ ...n, selected: n.id === id })) }));
+  const toggleShelf = () => { if (matchMedia('(max-width: 900px)').matches) return setDrawer(drawer ? null : 'blocks'); setShelf(!shelf); try { localStorage.osbotShelf = shelf ? 'shut' : 'open'; } catch { /* private mode */ } };
   const keys = useRef(); keys.current = (e) => {
     const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase(); if (mod && k === 's') { e.preventDefault(); if (now.current.dirty) save(); return; }
-    if (typing(e) || settings) return;
-    if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) travel(future, past); else travel(past, future); } else if (mod && k === 'y') { e.preventDefault(); travel(future, past); } else if (mod && k === 'c' && !String(getSelection())) clip.current = grab(); else if (mod && k === 'v') paste(clip.current); else if (mod && k === 'd') { e.preventDefault(); paste(grab()); } else if (mod && k === 'a') { e.preventDefault(); edit((p) => ({ nodes: p.nodes.map((n) => ({ ...n, selected: true })) })); } else if (k === 'escape') setQuick(null);
+    if (typing(e) || view !== 'flow') return;
+    if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) travel(future, past); else travel(past, future); } else if (mod && k === 'y') { e.preventDefault(); travel(future, past); } else if (mod && k === 'c' && !String(getSelection())) clip.current = grab(); else if (mod && k === 'v') paste(clip.current); else if (mod && k === 'd') { e.preventDefault(); paste(grab()); } else if (mod && k === 'a') { e.preventDefault(); edit((p) => ({ nodes: p.nodes.map((n) => ({ ...n, selected: true })) })); } else if (k === 'escape') { setQuick(null); unpick(); }
   };
   useEffect(() => { const f = (e) => keys.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
 
   const shownRun = runs.find((r) => r.id === (pickedRun ?? live)); const trace = useMemo(() => (page ? traceOf(shownRun, page) : null), [shownRun, page]);
   const issues = useMemo(() => { const m = new Map(); for (const i of issueList) if (!m.has(i.node) || i.level === 'error') m.set(i.node, i); return m; }, [issueList]);
   const reloadPlaces = useCallback(() => { get(`bots/${botId}/places`).then(setPlaces).catch(() => {}); }, [botId]); const ctx = useMemo(() => ({ blocks, issues, trace, places, reloadPlaces }), [blocks, issues, trace, places, reloadPlaces]);
+  // The block's form takes room from the canvas, so a block it would hide slides back into view.
+  const chosen = page?.nodes.filter((n) => n.selected); const soloId = chosen?.length === 1 ? chosen[0].id : null;
+  useEffect(() => { if (!soloId || view !== 'flow') return; const t = setTimeout(() => { const el = wrap.current?.querySelector(`.react-flow__node[data-id="${soloId}"]`); if (!el) return; const n = el.getBoundingClientRect(); const c = wrap.current.getBoundingClientRect(); const over = n.right - (c.right - 24); if (over > 0 && n.left < c.right + 340) { const v = flow.getViewport(); flow.setViewport({ ...v, x: v.x - over }, { duration: 180 }); } }, 40); return () => clearTimeout(t); }, [soloId, view, flow]);
   if (!pages || !bot || !page) return <p className="loading">Loading…{note && ` ${note.text}`}</p>;
   const picked = page.nodes.filter((n) => n.selected); const one = picked.length === 1 ? picked[0] : null;
 
@@ -112,30 +124,36 @@ export default function App({ id: botId, me, onOut }) {
   const importIt = (f) => { if (!Array.isArray(f?.pages) || !f.pages.every((p) => Array.isArray(p?.nodes) && Array.isArray(p?.edges))) throw new Error('That file is not an OSBot export'); commit(); const fresh = toCanvas(f).map((p) => ({ ...p, id: uid() })); setPages([...pages, ...fresh]); setPageId(fresh[0].id); say(`Added ${fresh.length} ${fresh.length === 1 ? 'page' : 'pages'}. Save to use them.`); };
   const status = { on: `Online${bot.servers ? ` in ${bot.servers} ${bot.servers === 1 ? 'server' : 'servers'}` : ''}`, starting: 'Connecting…', off: 'Stopped' }[bot.status];
 
-  return <Editor.Provider value={ctx}><div className={`app${drawer ? ` show-${drawer}` : ''}`}>
-    <header className="top"><a className="homelink" href="/" title="Your bots" onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go('/'); }}><Mark /></a>
-      <Choose label="Bot" className="botpick" value={botId} onChange={(v) => go(v === '*' ? '/' : `/bots/${v}`)} options={[...bots.map((b) => [b.id, b.name, { on: 'Online', starting: 'Connecting…', off: b.hasToken ? 'Stopped' : 'No token yet' }[b.status], <img key="i" src={b.user?.avatar ?? '/icon.svg'} alt="" />]), ['*', 'All bots', 'Make, copy and delete bots', <svg key="i" className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3.500h6v6H3zM11.500 3.500h5.500v6h-5.500zM3 12h6v4.500H3zM11.500 12h5.500v4.500h-5.500z" /></svg>]]} />
-      <span className={`state ${bot.status}`}>{offline ? 'Lost contact, retrying' : status}</span><span className="gap" />
-      <button onClick={() => setSettings(true)}>Settings{bot.foreign && <i className="dot" />}</button><button onClick={power} className={bot.status === 'off' ? 'start' : ''}>{bot.status === 'off' ? 'Start bot' : 'Stop bot'}</button><button className="go" disabled={!dirty} onClick={save}>{dirty ? 'Save' : 'Saved'}</button>
-      <Account me={me} onOut={onOut} leaving={leaving} /></header>
-    {pending ? <div className="banner" role="alert"><b>You have unsaved changes.</b><button onClick={async () => { const then = pending; if (await save()) { setPending(null); then(); } }}>Save and leave</button><button className="light" onClick={() => { const then = pending; setPending(null); then(); }}>Leave without saving</button><button className="light" onClick={() => setPending(null)}>Stay</button></div> : (bot.error || stale || bot.foreign || bot.commandState?.bad.length > 0) && <div className="banner" role="alert">{stale ? <>This bot was changed in another window.{dirty && ' Loading that version drops your unsaved changes here.'}<button onClick={() => open(botId)}>Load that version</button></> : bot.error ? bot.error : !bot.foreign ? <>{bot.commandState.bad.length === 1 ? `${bot.commandState.bad[0].name} isn't in Discord. ${bot.commandState.bad[0].reason}` : `${bot.commandState.bad.length} commands aren't in Discord.`}<button onClick={() => setSettings(true)}>See commands</button></> : <>Commands are on hold: this bot has some from another program.<button onClick={() => setSettings(true)}>Review</button></>}</div>}
-    <aside className="left"><Palette onPick={addHere} /></aside>
-    <main className="canvas" ref={wrap} onDragOver={(e) => { if (e.dataTransfer.types.includes('osbot/block')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={(e) => { const t = e.dataTransfer.getData('osbot/block'); if (t) { e.preventDefault(); add(t, flow.screenToFlowPosition({ x: e.clientX - 20, y: e.clientY - 15 })); } }}>
-      <nav className="pages" aria-label="Pages">{pages.map((p) => <button key={p.id} aria-current={p.id === page.id} onClick={() => { setQuick(null); if (p.id !== page.id) { setPageId(p.id); setNaming(null); } else setNaming(naming === p.id ? null : p.id); }} title={p.id === page.id ? 'Rename or delete this page' : undefined}>{p.name}{p.id === page.id && <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.500 8l4.500 4.500L14.500 8" /></svg>}</button>)}<button onClick={() => setNaming(naming === 'new' ? null : 'new')}>+ Page</button></nav>
-      {naming && <PageForm key={naming} page={pages.find((p) => p.id === naming)} last={pages.length === 1} onSave={savePage} onDelete={deletePage} onClose={() => setNaming(null)} />}
-      <ReactFlow key={`${botId}${page.id}`} nodes={page.nodes} edges={page.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={(c) => edit((p) => ({ nodes: c.applyTo(p.nodes) }))} onEdgesChange={(c) => edit((p) => ({ edges: c.applyTo(p.edges) }))} onConnect={connect} onConnectEnd={dropWire}
-        onReconnect={(old, c) => { commit(); edit((p) => ({ edges: reconnectEdge(old, c, p.edges) })); }} onBeforeDelete={async () => { commit(); return true; }} onNodeDragStart={() => commit()} onSelectionDragStart={() => commit()} onNodeClick={() => { if (!pickedRun) setTab('block'); }} onPaneClick={() => { setNaming(null); setQuick(null); setDrawer(null); }}
-        isValidConnection={(c) => c.source !== c.target} deleteKeyCode={['Backspace', 'Delete']} nodeDragThreshold={3} fitView fitViewOptions={{ padding: 60, maxZoom: 1 }} minZoom={0.15} connectionRadius={34} proOptions={{ hideAttribution: false }}>
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} /><Controls showInteractive={false} /></ReactFlow>
-      {!page.nodes.length && <p className="empty">Add a start block from the left, then pull a wire out of its right side.</p>}
-      {quick && <div className="quick" style={{ left: quick.x, top: quick.y }}><Palette onlyBlocks autoFocus onPick={(t) => add(t, { x: quick.at.x, y: quick.at.y - 24 }, quick.from)} /></div>}
-      {shownRun && trace && <p className={`runbar ${shownRun.status}`}>{shownRun.dry ? 'Test run' : 'Run'}: {{ running: 'going', ok: 'finished', failed: 'failed', stopped: 'stopped' }[shownRun.status]}{pickedRun && <button onClick={() => setPickedRun(null)}>Close run</button>}</p>}
-      {note && <p className={`toast ${note.kind}`} role="status">{note.text}</p>}</main>
-    <aside className="right"><div className="tabs" role="tablist">{[['block', 'Block'], ['data', 'Data'], ['runs', 'Runs']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === 'data' ? <DataPanel bot={botId} change={change} /> : tab === 'runs' ? <RunsPanel runs={runs} logs={logs} picked={pickedRun} pages={pages} onPick={(id) => { setPickedRun(id); const r = runs.find((x) => x.id === id); if (r && pages.some((p) => p.id === r.page)) setPageId(r.page); }} onStep={(r, s) => { const p = pages.find((x) => x.nodes.some((n) => n.id === s.node)); if (!p) return say('That block is gone', 'bad'); setPageId(p.id); setPages((l) => l.map((x) => (x.id === p.id ? { ...x, nodes: x.nodes.map((n) => ({ ...n, selected: n.id === s.node })) } : x))); setTab('block'); const n = p.nodes.find((x) => x.id === s.node); setTimeout(() => flow.setCenter(n.position.x + 110, n.position.y + 50, { zoom: 1, duration: 250 }), 60); }} />
-        : one ? <Inspector key={one.id} page={page} node={one} onChange={(f) => { commit(`f-${one.id}`); edit((p) => ({ nodes: p.nodes.map((n) => (n.id === one.id ? { ...n, data: { ...n.data, f } } : n)) })); }} onTest={(t) => test(one, t)} onDelete={() => remove(new Set([one.id]))} onDuplicate={() => paste(grab())} />
-          : <div className="scroll pad">{picked.length > 1 ? <><h2>{picked.length} blocks selected</h2><div className="acts"><button onClick={() => paste(grab())}>Duplicate</button><button className="danger" onClick={() => remove(new Set(picked.map((n) => n.id)))}>Delete</button></div></> : <><h2>{page.name}</h2><p className="quiet">Select a block to fill it in. Pull a wire into empty space to add the next one.</p>{issueList.filter((i) => page.nodes.some((n) => n.id === i.node)).map((i, k) => <button key={k} className="item" onClick={() => edit((p) => ({ nodes: p.nodes.map((n) => ({ ...n, selected: n.id === i.node })) }))}><b>{blocks.get(page.nodes.find((n) => n.id === i.node).data.block)?.title ?? 'Unknown block'}</b><span className={i.level === 'error' ? 'bad' : 'warn'}>{i.message}</span></button>)}</>}</div>}</aside>
-    <nav className="phone"><button aria-pressed={drawer === 'blocks'} onClick={() => setDrawer(drawer === 'blocks' ? null : 'blocks')}>Add block</button><button aria-pressed={drawer === 'side'} onClick={() => setDrawer(drawer === 'side' ? null : 'side')}>{one ? 'Edit block' : 'Data and runs'}</button></nav>
-    {settings && <Settings bot={bot} detail={detail} setDetail={setDetail} onClose={() => setSettings(false)} onSaved={(b, words = 'Saved') => { putBot(b); say(words); }} onImport={importIt} onExport={exportIt} />}
-  </div></Editor.Provider>;
+  const banner = pending ? <div className="banner" role="alert"><b>You have unsaved changes.</b><button onClick={async () => { const then = pending; if (await save()) { setPending(null); then(); } }}>Save and leave</button><button className="light" onClick={() => { const then = pending; setPending(null); then(); }}>Leave without saving</button><button className="light" onClick={() => setPending(null)}>Stay</button></div>
+    : stale ? <div className="banner" role="alert">This bot was changed in another window.{dirty && ' Loading that version drops your unsaved changes here.'}<button onClick={() => open(botId)}>Load that version</button></div>
+      : bot.error ? <div className="banner" role="alert">{bot.error}</div>
+        : bot.foreign ? <div className="banner" role="alert">Commands are on hold: this bot has some from another program.{view !== 'settings' && <button onClick={() => to('settings')}>Review</button>}</div>
+          : bot.commandState?.bad.length > 0 && <div className="banner" role="alert">{bot.commandState.bad.length === 1 ? `${bot.commandState.bad[0].name} isn't in Discord. ${bot.commandState.bad[0].reason}` : `${bot.commandState.bad.length} commands aren't in Discord.`}{view !== 'settings' && <button onClick={() => to('settings')}>See commands</button>}</div>;
+  const here = issueList.filter((i) => page.nodes.some((n) => n.id === i.node)); const failed = runs.filter((r) => r.status === 'failed' && !r.dry).length;
+  const places_ = [['flow', 'flow', 'Flow'], ['data', 'Data', 'Data'], ['runs', 'runs', 'Runs'], ['settings', 'settings', 'Settings']].map(([id, icon, name]) => ({ id, icon, name, now: view === id, onGo: () => to(id), dot: id === 'flow' && dirty ? 'Unsaved changes' : id === 'settings' && (bot.foreign || bot.commandState?.bad.length > 0) ? 'Needs a look' : null, count: id === 'runs' ? failed : 0 }));
+
+  return <Editor.Provider value={ctx}><Shell banner={banner} places={places_} account={<Account me={me} onOut={onOut} leaving={leaving} />} head={<>
+      <Choose label="Bot" className="botpick" value={botId} onChange={(v) => go(v === '*' ? '/' : `/bots/${v}`)} options={[...bots.map((b) => [b.id, b.name, { on: 'Online', starting: 'Connecting…', off: b.hasToken ? 'Stopped' : 'No token yet' }[b.status], <img key="i" src={b.user?.avatar ?? '/icon.svg'} alt="" />]), ['*', 'All bots', 'Make, copy and delete bots', <Icon key="i" of="all" />]]} />
+      <span className={`state ${bot.status}`}>{offline ? 'Lost contact, retrying' : status}</span><Power bot={bot} busy={busy} onDo={power} /></>}>
+    <section className={`flow${view === 'flow' ? '' : ' away'}${shelf ? '' : ' noshelf'}${one || picked.length > 1 ? ' picked' : ''}${drawer ? ' showblocks' : ''}`} inert={view !== 'flow'}>
+      <header className="bar"><button className="shelfbtn" aria-pressed={shelf} onClick={toggleShelf}><Icon of="plus" />Blocks</button>
+        <nav className="pages" aria-label="Pages">{pages.map((p) => <button key={p.id} aria-current={p.id === page.id} onClick={() => { setQuick(null); if (p.id !== page.id) { setPageId(p.id); setNaming(null); } else setNaming(naming === p.id ? null : p.id); }} title={p.id === page.id ? 'Rename or delete this page' : undefined}>{p.name}{p.id === page.id && <Icon of="down" />}</button>)}<button onClick={() => setNaming(naming === 'new' ? null : 'new')}>+ Page</button></nav>
+        <div className="tools"><button aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={() => travel(past, future)}><Icon of="undo" /></button><button aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={() => travel(future, past)}><Icon of="redo" /></button><button className="go" disabled={!dirty} onClick={save}>{dirty ? 'Save' : 'Saved'}</button></div></header>
+      <aside className="blocks"><Palette onPick={addHere} /></aside>
+      <main className="canvas" ref={wrap} onDragOver={(e) => { if (e.dataTransfer.types.includes('osbot/block')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={(e) => { const t = e.dataTransfer.getData('osbot/block'); if (t) { e.preventDefault(); add(t, flow.screenToFlowPosition({ x: e.clientX - 20, y: e.clientY - 15 })); } }}>
+        {naming && <PageForm key={naming} page={pages.find((p) => p.id === naming)} last={pages.length === 1} onSave={savePage} onDelete={deletePage} onClose={() => setNaming(null)} />}
+        <ReactFlow key={`${botId}${page.id}`} nodes={page.nodes} edges={page.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={(c) => edit((p) => ({ nodes: c.applyTo(p.nodes) }))} onEdgesChange={(c) => edit((p) => ({ edges: c.applyTo(p.edges) }))} onConnect={connect} onConnectEnd={dropWire}
+          onReconnect={(old, c) => { commit(); edit((p) => ({ edges: reconnectEdge(old, c, p.edges) })); }} onBeforeDelete={async () => { commit(); return true; }} onNodeDragStart={() => commit()} onSelectionDragStart={() => commit()} onPaneClick={() => { setNaming(null); setQuick(null); setDrawer(null); }}
+          isValidConnection={(c) => c.source !== c.target} deleteKeyCode={['Backspace', 'Delete']} nodeDragThreshold={3} fitView fitViewOptions={{ padding: 50, maxZoom: 1 }} minZoom={0.15} connectionRadius={34} proOptions={{ hideAttribution: false }}>
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} /><Controls showInteractive={false} /></ReactFlow>
+        {!page.nodes.length && <p className="empty">Add a start from Blocks, then pull a wire out of its right side.</p>}
+        {quick && <div className="quick" style={{ left: quick.x, top: quick.y }}><Palette onlyBlocks autoFocus onPick={(t) => add(t, { x: quick.at.x, y: quick.at.y - 24 }, quick.from)} /></div>}
+        {shownRun && trace ? <p className={`runbar ${shownRun.status}`}>{shownRun.dry ? 'Test run' : 'Run'}: {{ running: 'going', ok: 'finished', failed: 'failed', stopped: 'stopped' }[shownRun.status]}<button onClick={() => { setPickedRun(shownRun.id); to('runs'); }}>Details</button>{pickedRun && <button onClick={() => setPickedRun(null)}>Close</button>}</p>
+          : here.length > 0 && !one && <details className="todo"><summary>{here.length} {here.length === 1 ? 'thing' : 'things'} to look at</summary>{here.map((i, k) => <button key={k} className="item" onClick={() => pick(i.node)}><b>{blocks.get(page.nodes.find((n) => n.id === i.node).data.block)?.title ?? 'Unknown block'}</b><span className={i.level === 'error' ? 'bad' : 'warn'}>{i.message}</span></button>)}</details>}</main>
+      {(one || picked.length > 1) && <aside className="form">{one ? <Inspector key={one.id} page={page} node={one} onClose={unpick} onChange={(f) => { commit(`f-${one.id}`); edit((p) => ({ nodes: p.nodes.map((n) => (n.id === one.id ? { ...n, data: { ...n.data, f } } : n)) })); }} onTest={(t) => test(one, t)} onDelete={() => remove(new Set([one.id]))} onDuplicate={() => paste(grab())} />
+        : <div className="scroll pad"><h2>{picked.length} blocks selected</h2><div className="acts"><button onClick={() => paste(grab())}>Duplicate</button><button className="danger" onClick={() => remove(new Set(picked.map((n) => n.id)))}>Delete</button></div></div>}</aside>}</section>
+    {view === 'data' && <DataPanel bot={botId} change={change} />}
+    {view === 'runs' && <RunsPanel runs={runs} logs={logs} picked={pickedRun} pages={pages} onPick={setPickedRun} onShow={(r) => { setPageId(r.page); setPickedRun(r.id); unpick(); to('flow'); }} />}
+    {view === 'settings' && <Settings bot={bot} detail={detail} setDetail={setDetail} onSaved={(b, words = 'Saved') => { putBot(b); say(words); }} onImport={(f) => { importIt(f); to('flow'); }} onExport={exportIt} />}
+    {note && <p className={`toast ${note.kind}`} role="status">{note.text}</p>}</Shell></Editor.Provider>;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './icons.jsx';
 
 export const Mark = () => <span className="mark"><svg viewBox="8 6 48 48" aria-hidden="true"><path d="M33 11.5a19 19 0 1 1-9.2 35.6L13 50.5l3.4-10.8A19 19 0 0 1 33 11.5z" /><path className="eyes" d="M26.5 27.5v6.5M39.5 27.5v6.5" /></svg><b>OS<i>Bot</i></b></span>;
 
@@ -50,9 +51,23 @@ export function Sure({ children, yes, no = 'Keep it', onYes, onNo }) {
   return <div className="sure" role="group" ref={ref} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onNo(); } }}><p>{children}</p><div className="acts"><button type="button" className="del" onClick={onYes}>{yes}</button><button type="button" onClick={onNo}>{no}</button></div></div>;
 }
 
-/** A page with unsaved work sets nav.check. It returns true when leaving is fine, or asks first and calls back. */
-export const nav = { check: null };
+/** Start, stop and restart, the same everywhere. onDo gets the word the server knows. */
+export function Power({ bot, busy, onDo }) {
+  if (bot.status === 'off') return <div className="power"><button className="on" disabled={busy} onClick={() => onDo('start')}><Icon of="start" />Start</button></div>;
+  return <div className="power"><button disabled={busy || bot.status === 'starting'} onClick={() => onDo('restart')}><Icon of="restart" />Restart</button><button disabled={busy} onClick={() => onDo('stop')}><Icon of="stop" />Stop</button></div>;
+}
+/** The frame around every page: where you are on the left, your account below it. */
+export function Shell({ head, places, account, banner, children }) {
+  return <div className="shell"><aside className="side"><div className="sidehead"><a className="homelink" href="/" title="Your bots" onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go('/'); }}><Mark /></a>{head}</div>
+    <nav className="sidenav" aria-label="Main">{places.map(({ id, icon, name, count, dot, now, onGo }) => <button key={id} aria-current={now ? 'page' : undefined} onClick={onGo}><Icon of={icon} /><span>{name}</span>{dot && <i className="dot" title={dot} />}{count > 0 && <small>{count}</small>}</button>)}</nav><div className="sidefoot">{account}</div></aside>
+    <div className="stage">{banner}{children}</div></div>;
+}
+
+/** A page with unsaved work sets nav.check. It returns true when leaving is fine, or asks first and calls back.
+ *  Moving around under nav.base, inside the same bot, never asks. */
+export const nav = { check: null, base: null };
+export const stays = (to) => nav.base && (to === nav.base || to.startsWith(`${nav.base}/`));
 export const go = (to, force) => {
-  if (!force && nav.check && !nav.check(() => go(to, true))) return;
-  nav.check = null; history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate'));
+  if (!stays(to)) { if (!force && nav.check && !nav.check(() => go(to, true))) return; nav.check = null; nav.base = null; }
+  history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate'));
 };
