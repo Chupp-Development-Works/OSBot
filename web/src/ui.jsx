@@ -15,10 +15,44 @@ export function Copy({ text, label = 'Copy' }) {
   const go = async () => { try { await navigator.clipboard.writeText(text); } catch { getSelection().selectAllChildren(code.current); if (!document.execCommand('copy')) return setDone('Press Ctrl+C'); } setDone('Copied'); }; // the clipboard needs https or localhost
   return <div className="copy"><pre ref={code}>{text}</pre><button type="button" onClick={go}>{done || label}</button></div>;
 }
-/** A menu that closes when you click elsewhere or press Escape. */
+/** A menu that closes when you click elsewhere, scroll or press Escape. It is placed against the
+ *  window, so a dialog or panel that scrolls cannot cut it off. */
 export function Menu({ label, className = '', summary, children }) {
-  const ref = useRef(null);
-  useEffect(() => { const f = (e) => { if (ref.current?.open && (e.key === 'Escape' || (e.type === 'pointerdown' && !ref.current.contains(e.target)))) ref.current.open = false; }; addEventListener('pointerdown', f); addEventListener('keydown', f); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', f); }; }, []);
-  return <details ref={ref} className={`menu ${className}`} onClick={(e) => { if (e.target.closest('.items button, .items a')) ref.current.open = false; }}><summary aria-label={label}>{summary}</summary><div className="items">{children}</div></details>;
+  const ref = useRef(null); const box = useRef(null);
+  useEffect(() => {
+    const shut = (focus) => { if (!ref.current?.open) return false; ref.current.open = false; if (focus) ref.current.firstChild.focus(); return true; };
+    const press = (e) => { if (!ref.current.contains(e.target)) shut(); }; const move = (e) => { if (!box.current.contains(e.target)) shut(); }; const size = () => shut();
+    const key = (e) => {
+      if (!ref.current.open) return; if (e.key === 'Escape') { e.preventDefault(); return void shut(true); }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const list = [...box.current.querySelectorAll('button, a')]; const at = list.indexOf(document.activeElement); list[(at + (e.key === 'ArrowDown' ? 1 : at < 0 ? 0 : -1) + list.length) % list.length]?.focus();
+    };
+    addEventListener('pointerdown', press); addEventListener('keydown', key); addEventListener('scroll', move, true); addEventListener('resize', size);
+    return () => { removeEventListener('pointerdown', press); removeEventListener('keydown', key); removeEventListener('scroll', move, true); removeEventListener('resize', size); };
+  }, []);
+  const place = () => {
+    if (!ref.current.open) return; const b = ref.current.firstChild.getBoundingClientRect(); const m = box.current; m.style.minWidth = `${Math.max(b.width, 200)}px`; const { width, height } = m.getBoundingClientRect(); const below = innerHeight - b.bottom - 12;
+    m.style.left = `${Math.max(8, Math.min(b.left + width > innerWidth - 8 ? b.right - width : b.left, innerWidth - width - 8))}px`;
+    m.style.top = `${height > below && b.top > below ? Math.max(8, b.top - height - 6) : b.bottom + 6}px`;
+  };
+  return <details ref={ref} className={`menu ${className}`} onToggle={place} onClick={(e) => { if (e.target.closest('.items button, .items a')) ref.current.open = false; }}><summary aria-label={label}>{summary}</summary><div className="items" ref={box}>{children}</div></details>;
 }
-export const go = (to) => { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')); };
+const Down = () => <svg className="down" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.500 8l4.500 4.500L14.500 8" /></svg>;
+const Tick = () => <svg className="tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.500 10.500l3.500 3.500 7.500-8" /></svg>;
+/** A dropdown whose choices can explain themselves. options: [value, title, hint, picture] */
+export function Choose({ label, value, options, onChange, disabled, className = '' }) {
+  const now = options.find((o) => o[0] === value) ?? options[0];
+  if (disabled) return <span className={`choice off ${className}`}>{now[1]}</span>;
+  return <Menu label={`${label}: ${now[1]}`} className={`choice ${className}`} summary={<>{now[3]}<span>{now[1]}</span><Down /></>}>{options.map(([v, title, hint, pic]) => <button type="button" key={v} aria-current={v === value} onClick={() => v !== value && onChange(v)}>{pic}<span><b>{title}</b>{hint && <small>{hint}</small>}</span>{v === value && <Tick />}</button>)}</Menu>;
+}
+/** Asks right where you are, instead of in a window of the browser. */
+export function Sure({ children, yes, no = 'Keep it', onYes, onNo }) {
+  const ref = useRef(null); useEffect(() => { ref.current.scrollIntoView({ block: 'nearest' }); ref.current.querySelector('button:last-child').focus(); }, []);
+  return <div className="sure" role="group" ref={ref} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onNo(); } }}><p>{children}</p><div className="acts"><button type="button" className="del" onClick={onYes}>{yes}</button><button type="button" onClick={onNo}>{no}</button></div></div>;
+}
+
+/** A page with unsaved work sets nav.check. It returns true when leaving is fine, or asks first and calls back. */
+export const nav = { check: null };
+export const go = (to, force) => {
+  if (!force && nav.check && !nav.check(() => go(to, true))) return;
+  nav.check = null; history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate'));
+};

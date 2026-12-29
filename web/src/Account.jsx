@@ -1,34 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, enc, get } from './api.js';
-import { Copy, Dialog, Face, Menu, WAYS } from './ui.jsx';
+import { Choose, Copy, Dialog, Face, Menu, Sure, WAYS } from './ui.jsx';
 
 const Check = ({ checked, onChange, children, help }) => <div className="field"><label className="switch"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span />{children}</label>{help && <small>{help}</small>}</div>;
 const Text = ({ label, help, value, onChange, ...rest }) => <div className="field"><label>{label}<input autoComplete="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} {...rest} /></label>{help && <small>{help}</small>}</div>;
 
+const ICONS = { people: 'M7.500 9.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 16.500c.4-3 2.600-4.500 5.500-4.500s5.100 1.500 5.500 4.500M13 9.300a2.700 2.700 0 0 0 0-5.300M15 12.300c1.800.5 2.800 2 3 4.200', key: 'M7 13a4 4 0 1 1 3.700-5.500H18V11h-2v2.500h-3V11h-2.300A4 4 0 0 1 7 13zM6.500 9h.01', update: 'M16.500 10a6.500 6.500 0 1 1-2-4.700M16.500 2.500v3.500H13', out: 'M8 3.500H4v13h4M12.500 6.500 16 10l-3.500 3.500M16 10H8' };
+const Icon = ({ of }) => <svg className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d={ICONS[of]} /></svg>;
+const ROLES = [['edit', 'Edit bots', 'Change, start and stop all bots'], ['all', 'Manage everything', 'Also add people, change sign-in, and delete for good']];
+
 /** The picture at the top right, and everything behind it. */
-export default function Account({ me, onOut, beforeLeave = () => true }) {
+export default function Account({ me, onOut, leaving = (then) => then() }) {
   const [open, setOpen] = useState(null); const [updates, setUpdates] = useState(null); const { person, manages, version } = me; const named = person.method !== 'none';
   useEffect(() => { const look = () => get('updates').then(setUpdates, () => {}); look(); const t = setInterval(look, 6 * 3600_000); return () => clearInterval(t); }, []);
-  const newer = updates && updates.latest !== updates.version;
-  const out = async () => { if (!beforeLeave()) return; const { to } = await api('DELETE', 'session'); if (to === '/') onOut(); else location.assign(to); };
-  return <><Menu label="Your account" className="account" summary={<><Face way={person.method} /><span className="who">{person.name || (named ? 'Account' : 'No sign-in')}</span>{newer && <i className="dot" />}</>}>
-    <p><small>{named ? `Signed in with ${WAYS[person.method]}` : 'Anyone who can reach this address can edit your bots.'}</small>{person.name && <b>{person.name}</b>}</p>
-    {manages && <><button onClick={() => setOpen('people')}>People</button><button onClick={() => setOpen('signin')}>Sign-in settings</button></>}
-    <button onClick={() => setOpen('updates')}>{newer ? `Version ${updates.latest} is out` : 'Check for updates'}{newer && <i className="dot" />}</button>{named && <button onClick={out}>Sign out</button>}<small className="version">Version {version}</small></Menu>
+  const newer = updates && updates.latest !== updates.version; const title = person.name || (named ? 'Main password' : 'No sign-in');
+  const out = () => leaving(async () => { const { to } = await api('DELETE', 'session'); if (to === '/') onOut(); else location.assign(to); });
+  return <><Menu label="Your account" className="account" summary={<><Face way={person.method} /><span className="who">{title}</span>{newer && <i className="dot" />}<svg className="down" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.500 8l4.500 4.500L14.500 8" /></svg></>}>
+    <div className="card-me"><Face way={person.method} /><div><b>{title}</b><small>{named ? `Signed in with ${WAYS[person.method]}` : 'Anyone who can reach this address can edit your bots.'}</small>{named && <small>{manages ? 'Manages everything' : 'Edits bots'}</small>}</div></div>
+    {manages && <><button onClick={() => setOpen('people')}><Icon of="people" /><span>People</span></button><button onClick={() => setOpen('signin')}><Icon of="key" /><span>Sign-in settings</span></button></>}
+    <button onClick={() => setOpen('updates')}><Icon of="update" /><span>{newer ? `Version ${updates.latest} is out` : 'Check for updates'}</span>{newer ? <i className="dot" /> : <small>{version}</small>}</button>{named && <><hr /><button onClick={out}><Icon of="out" /><span>Sign out</span></button></>}</Menu>
   {open === 'people' && <People onClose={() => setOpen(null)} />}{open === 'signin' && <SignIn me={me} onClose={() => setOpen(null)} onSaved={onOut} />}{open === 'updates' && <Updates known={updates} onClose={() => setOpen(null)} onFound={setUpdates} />}</>;
 }
 
 function People({ onClose, onCount }) {
-  const [d, setD] = useState(null); const [error, setError] = useState(''); const [email, setEmail] = useState(''); const [manages, setManages] = useState(false); const until = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+  const [d, setD] = useState(null); const [error, setError] = useState(''); const [email, setEmail] = useState(''); const [manages, setManages] = useState(false); const [asking, setAsking] = useState(null); const until = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
   const run = async (task) => { setError(''); try { const x = await task(); setD(x); onCount?.(x.people.length); return true; } catch (e) { setError(e.message); return false; } }; useEffect(() => { run(() => get('people')); }, []); // eslint-disable-line
   return <Dialog title="People" wide onClose={onClose}>{(close) => <>
     {d && <>{!d.required ? <p className="warn">Nobody has to sign in right now, so everyone who can open this address gets in. Change that in Sign-in settings to invite people.</p> : !d.invites && <p className="quiet">People only sign in with Cloudflare now, so add them to your Access policy there. Here you choose what they may do.</p>}
       {!d.people.length && <p className="quiet">Nobody is on the list yet.</p>}
       <ul className="people">{d.people.map((p) => <li key={p.email}><span><b>{p.email}</b><small>{p.you ? 'You' : p.invited ? `Invited, until ${until.format(p.invited)}` : p.password ? 'Has a password' : d.invites ? 'No password yet' : ''}</small></span>
-        <select aria-label={`What ${p.email} can do`} disabled={p.you} value={p.manages ? 'all' : 'edit'} onChange={(e) => run(() => api('PATCH', `people/${enc(p.email)}`, { manages: e.target.value === 'all' }))}><option value="edit">Edit bots</option><option value="all">Manage everything</option></select>
-        {!p.you && <>{d.invites && <button onClick={() => run(() => api('POST', `invites/${enc(p.email)}`))}>{p.password ? 'Reset password' : 'Invite link'}</button>}<button className="danger" onClick={() => confirm(`Remove ${p.email}? They're signed out right away. If this address is behind Cloudflare Access, take them out of your policy there too.`) && run(() => api('DELETE', `people/${enc(p.email)}`))}>Remove</button></>}</li>)}</ul>
+        <Choose label={`What ${p.email} can do`} disabled={p.you} value={p.manages ? 'all' : 'edit'} options={ROLES} onChange={(v) => run(() => api('PATCH', `people/${enc(p.email)}`, { manages: v === 'all' }))} />
+        {!p.you && <>{d.invites && <button onClick={() => run(() => api('POST', `invites/${enc(p.email)}`))}>{p.password ? 'Reset password' : 'Invite link'}</button>}<button className="danger" onClick={() => setAsking(p.email)}>Remove</button></>}
+        {asking === p.email && <Sure yes="Remove" no="Keep them" onNo={() => setAsking(null)} onYes={async () => { await run(() => api('DELETE', `people/${enc(p.email)}`)); setAsking(null); }}>{p.email} is signed out right away.{d.access && ' Take them out of your Cloudflare Access policy too.'}</Sure>}</li>)}</ul>
       {d.invite && <div className="notice"><p>Send this link to {d.email}. It works once, for a week, and whoever has it can get in as them.{d.access && " If this address is behind Cloudflare Access, add them to your policy there too, or they won't get as far as this link."}</p><Copy key={d.invite} label="Copy the link" text={`${d.url || location.origin}/invite/${d.invite}`} /></div>}
-      <form className="addperson" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api('POST', 'people', { email, manages }))) { setEmail(''); setManages(false); } }}><Text label="Email address" type="email" required maxLength={254} value={email} onChange={setEmail} /><div className="field"><label>They can<select value={manages ? 'all' : 'edit'} onChange={(e) => setManages(e.target.value === 'all')}><option value="edit">Edit bots</option><option value="all">Manage everything</option></select></label></div><button className="go">Add</button></form></>}
+      <form className="addperson" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api('POST', 'people', { email, manages }))) { setEmail(''); setManages(false); } }}><Text label="Email address" type="email" required maxLength={254} value={email} onChange={setEmail} /><div className="field"><span className="lab">They can</span><Choose label="They can" value={manages ? 'all' : 'edit'} options={ROLES} onChange={(v) => setManages(v === 'all')} /></div><button className="go">Add</button></form></>}
     {error && <p className="bad" role="alert">{error}</p>}<p className="quiet">Everyone here can edit, start and stop all bots. Managing everything also means adding people, changing how you sign in, and deleting bots for good.</p><div className="acts"><button onClick={close}>Close</button></div></>}</Dialog>;
 }
 

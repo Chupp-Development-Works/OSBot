@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.1
+
+- Naming a page, deleting things and leaving with unsaved changes are now asked in OSBot itself, not in pop-ups from your browser.
+- The Back button no longer drops unsaved changes.
+- New dropdowns for your account, your bots and what people may do.
+
 ## 0.2.0
 
 - Your bots have a page of their own. Start, stop, copy and delete them there, and put deleted ones back.
