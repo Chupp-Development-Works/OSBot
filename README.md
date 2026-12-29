@@ -276,7 +276,9 @@ The **Data** page shows everything that's saved, and changes appear there as the
 
 **Play audio** takes a direct link to an audio file, a radio stream, something a member uploaded, or one of your own [files](#files). It joins the member's voice channel by itself. **Speak text** reads text out loud with eSpeak NG.
 
-YouTube and Spotify links don't work.
+YouTube and Spotify links don't work. The bot says so when a link opens a web page instead of a sound.
+
+If nothing plays, open **Runs**, then **Failed**. The block that couldn't play gives the reason, such as a missing permission or a bot that was muted in the server.
 
 Voice uses UDP. If the bot can't connect to voice in 20 seconds, check that your firewall lets UDP out.
 

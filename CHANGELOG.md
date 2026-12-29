@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.1
+
+- **Play audio** and **Speak text** wait until people in the channel can hear the bot. Before, the start of a sound was lost while Discord set up its encryption, and a short one was lost completely.
+- They fail with the reason when a sound can't play, instead of carrying on in silence. That includes links to web pages such as YouTube, a missing Speak permission, and a bot that someone muted.
+- On a stage, the bot becomes a speaker by itself if it may.
+
 ## 0.3.0
 
 - A new look for the whole manager, with a menu on the left. On a phone it's at the bottom.

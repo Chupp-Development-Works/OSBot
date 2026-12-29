@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { AudioPlayerStatus, NoSubscriberBehavior, StreamType, VoiceConnectionStatus, createAudioPlayer, createAudioResource, entersState, joinVoiceChannel } from '@discordjs/voice';
+import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { open } from './net.js';
 import * as P from './public.js';
 
@@ -25,6 +27,7 @@ async function decode(track, seek = 0) {
     if (track.kind === 'url') {
       source = await open(track.url);
       if (source.statusCode >= 400) throw new Error(`The audio address answered ${source.statusCode}`);
+      if (/^text\/html/i.test(source.headers['content-type'] ?? '')) throw new Error('That link opens a web page, not a sound. YouTube and Spotify links do not work, it has to be the audio file itself');
       source.on('error', () => ff.stdin.end());
       source.pipe(ff.stdin);
     } else if (track.kind === 'speech') {
@@ -66,7 +69,14 @@ export class Session {
     else if (when === 'now') this.skip();
     return pub(track);
   }
-  async play(track, seek = 0) {
+  /** Adds a track, and when it is up right away, waits to see that it really plays. */
+  async put(track, when) {
+    const out = this.add(track, when);
+    if (this.now === track) { await this.loading; if (track.error) throw new Error(track.error); }
+    return out;
+  }
+  play(track, seek = 0) { return this.loading = this.load(track, seek); }
+  async load(track, seek) {
     const ticket = ++this.ticket; // a newer play() or stop() cancels this one
     this.source?.stop(); this.source = null; this.now = track; this.failed = null; this.base = seek; this.quiet = seek > 0;
     try {
@@ -78,7 +88,7 @@ export class Session {
       this.player.play(this.resource);
     } catch (e) {
       if (ticket !== this.ticket) return;
-      this.failed = e.message; this.finished();
+      this.failed = track.error = e.message; this.finished();
     }
   }
   finished() {
@@ -118,14 +128,32 @@ export class Voice {
     let s = this.sessions.get(channel.guild.id);
     if (s?.connection && s.channel.id === channel.id && s.connection.state.status === VoiceConnectionStatus.Ready) return s;
     if (!channel.joinable) throw new Error(`The bot may not join ${channel.name}`);
-    if (!s) this.sessions.set(channel.guild.id, s = new Session(channel.guild.id, (e, v) => this.bot.internal(e, v)));
+    if (!s) this.sessions.set(channel.guild.id, s = new Session(channel.guild.id, (e, v) => { if (e === 'voice:error') this.bot.log(`Could not play ${v.track?.title}: ${v.text}`); this.bot.internal(e, v); }));
     s.channel = channel;
     // The group keeps two bots in one server from sharing a connection.
     const c = joinVoiceChannel({ channelId: channel.id, guildId: channel.guild.id, group: this.bot.id, adapterCreator: channel.guild.voiceAdapterCreator, selfDeaf: !this.bot.uses('start.speaking') });
     if (c !== s.connection) { s.connection = c; c.subscribe(s.player); this.watch(s, c); }
     try { await entersState(c, VoiceConnectionStatus.Ready, 20_000); } catch {
-      this.leave(channel.guild.id);
-      throw new Error('Could not connect to voice in 20 seconds. Check the Connect permission, and that outgoing UDP is allowed.');
+      const stuck = c.state.status; this.leave(channel.guild.id);
+      throw new Error(stuck === VoiceConnectionStatus.Signalling ? 'Discord did not let the bot into the voice channel in 20 seconds. Try again, and check its Connect permission.' : 'Could not reach the voice server in 20 seconds. Check that this machine may send UDP to the internet.');
+    }
+    this.bot.log(`Joined ${channel.name}`);
+    return s;
+  }
+  /** Joins, and makes sure that people there can hear what comes next. */
+  async speakIn(channel) {
+    const me = channel.guild?.members.me;
+    if (channel.isVoiceBased?.() && me && !channel.permissionsFor(me).has(PermissionFlagsBits.Speak) && channel.type !== ChannelType.GuildStageVoice) throw new Error(`The bot may not speak in ${channel.name}. Give it the Speak permission there.`);
+    const s = await this.join(channel);
+    if (me?.voice.serverMute) throw new Error('Someone muted the bot in this server. Right-click it in the voice channel and turn off Server Mute.');
+    if (channel.type === ChannelType.GuildStageVoice && me?.voice.suppress !== false) await me.voice.setSuppressed(false).catch(() => { throw new Error('The bot is in the audience of this stage. Make it a stage moderator, or invite it to speak.'); });
+    // Voice is end-to-end encrypted. The people there first have to exchange keys with
+    // the bot, and until then they hear nothing. With nobody there, there is no exchange.
+    const sealed = () => { const d = s.connection?.state.networking?.state.dave; return !d || d.protocolVersion === 0 || d.session?.ready; };
+    const alone = () => !channel.guild.voiceStates.cache.some((v) => v.channelId === s.channel.id && v.id !== me?.id && !v.member?.user.bot);
+    for (const end = Date.now() + 15_000; !sealed() && !alone(); await sleep(50)) {
+      if (this.sessions.get(s.guildId) !== s) throw new Error('The bot was disconnected from voice');
+      if (Date.now() > end) throw new Error('Discord did not finish the voice encryption in 15 seconds, so nobody would hear the bot. Have it leave and join again.');
     }
     return s;
   }

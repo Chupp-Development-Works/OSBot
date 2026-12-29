@@ -71,6 +71,9 @@ export async function fakeDiscord() {
       }
       if (op === 8) send(ws, 0, { guild_id: ID.guild, members: guild.members, chunk_index: 0, chunk_count: 1, nonce: d.nonce, not_found: [], presences: [] }, 'GUILD_MEMBERS_CHUNK');
       if (op === 3) state.presence = d;
+      if (op === 4 && state.voice) { // joining, moving or leaving voice
+        push('VOICE_STATE_UPDATE', { guild_id: d.guild_id, user_id: ID.app, channel_id: d.channel_id, session_id: 'v', member: member(bot), deaf: false, mute: false, self_deaf: d.self_deaf, self_mute: d.self_mute, suppress: false, ...state.voiceState }); if (d.channel_id) push('VOICE_SERVER_UPDATE', { guild_id: d.guild_id, token: 't', endpoint: state.voice });
+      }
     });
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok)); const { port } = server.address();
